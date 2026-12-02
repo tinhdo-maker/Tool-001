@@ -1,0 +1,1 @@
+Thêm panel Assign (gán picker, ghi lên WMS), Picker Manager, Setting và tự cập nhật.
