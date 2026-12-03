@@ -9,4 +9,4 @@ data = {"version": version,
         "sha256": sha,
         "changelog": open(changelog, encoding="utf-8").read().strip()}
 json.dump(data, open("version.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-print(json.dumps(data, ensure_ascii=False, indent=2))
+print(json.dumps(data, ensure_ascii=True, indent=2))
