@@ -1,12 +1,9 @@
 name: release
-
 on:
   push:
     tags: ["v*"]
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: windows-latest
@@ -14,31 +11,23 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
+        with: { python-version: "3.11" }
       - name: Tag phải khớp CURRENT_VERSION
         shell: bash
         run: |
           V=$(python -c "from omp.version import CURRENT_VERSION as v; print(v)")
           [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != omp/version.py ($V)"; exit 1; }
-
       - run: pip install -r requirements.txt
-
       - run: python tests/test_core.py
-
       - name: Build exe
         shell: bash
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name OutboundMasterPicking --collect-all playwright main.py
-
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name OutboundMasterPicking --icon assets/icon.ico --add-data "assets;assets" --collect-all playwright main.py
       - name: Publish Release (TRƯỚC khi sửa version.json)
         uses: softprops/action-gh-release@v2
         with:
           files: dist/OutboundMasterPicking.exe
           body_path: changelog.txt
-
       - name: Cập nhật version.json trên main
         shell: bash
         run: |
