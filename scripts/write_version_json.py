@@ -1,13 +1,50 @@
-"""CI: ghi version.json SAU KHI Release đã publish. Dùng: python scripts/write_version_json.py X.Y.Z dist/OutboundMasterPicking.exe changelog.txt"""
-import hashlib, json, os, sys
+name: release
 
-version, exe, changelog = sys.argv[1:4]
-repo = os.environ["GITHUB_REPOSITORY"]
-sha = hashlib.sha256(open(exe, "rb").read()).hexdigest()
-data = {"version": version,
-        "download_url": f"https://github.com/{repo}/releases/download/v{version}/OutboundMasterPicking.exe",
-        "sha256": sha,
-        "changelog": open(changelog, encoding="utf-8").read().strip()}
-json.dump(data, open("version.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-with open("version.json", "w", encoding="utf-8", newline="\n") as f:
-    json.dump(data, f, ensure_ascii=False, indent=2)
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Tag phải khớp CURRENT_VERSION
+        shell: bash
+        run: |
+          V=$(python -c "from omp.version import CURRENT_VERSION as v; print(v)")
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != omp/version.py ($V)"; exit 1; }
+
+      - run: pip install -r requirements.txt
+
+      - run: python tests/test_core.py
+
+      - name: Build exe
+        shell: bash
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name OutboundMasterPicking --collect-all playwright main.py
+
+      - name: Publish Release (TRƯỚC khi sửa version.json)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/OutboundMasterPicking.exe
+          body_path: changelog.txt
+
+      - name: Cập nhật version.json trên main
+        shell: bash
+        run: |
+          git fetch origin main && git checkout main
+          python scripts/write_version_json.py "${GITHUB_REF_NAME#v}" dist/OutboundMasterPicking.exe changelog.txt
+          git config user.name "github-actions"; git config user.email "actions@users.noreply.github.com"
+          git add version.json
+          git commit -m "release ${GITHUB_REF_NAME}: cập nhật version.json" || echo "không đổi"
+          git push origin main
