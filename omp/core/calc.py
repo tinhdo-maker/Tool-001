@@ -10,7 +10,7 @@ class ZoneView:
     work: float                 # Flow/factor + Dynamics
     score: float | None         # work / picker (thấp = dư người = rủi ro)
     state: str                  # "no_picker" | "red" | "green"
-    level: int                  # 1..3 độ đậm
+    level: int                  # 1..3 độ đậm; 0 = No Picker (không thuộc phân loại xanh/đỏ)
     ratio: float = 0.0
     people: list = field(default_factory=list)
 
@@ -29,7 +29,7 @@ def compute_zones(flow, dyn, pickers, thr_flow, thr_dyn, factor, mode="OR"):
         work = f / factor + d
         if p <= 0:
             if work > 0:
-                out.append(ZoneView(z, f, d, 0.0, work, None, "no_picker", 3, 0.0, pk["list"]))
+                out.append(ZoneView(z, f, d, 0.0, work, None, "no_picker", 0, 0.0, pk["list"]))
             continue
         rf, rd = _ratio(f / p, thr_flow), _ratio(d / p, thr_dyn)
         rs = [r for r in (rf, rd) if r is not None]

@@ -98,14 +98,23 @@ def ops_id(s, email):
     return ids.pop() if len(ids) == 1 else None
 
 
-def picker_zones(s, uid):
+def picker_skill(s, uid):
+    """Picker Skill của 1 picker: zone được gán + Flow Pick group + Dynamic Wave group đang đi pick.
+    -> {"zones": [...], "flow": [group_id str], "dyn": [group_id str]}"""
     d = s.request("POST", f"{APPS}/process/outbound/pickerskill/search_picker_skill",
                   {"user_id_email": str(uid), "pageno": 1, "count": PAGE})
     rows = d.get("list") or []
     row = next((r for r in rows if str(r.get("user_id")) == str(uid)), rows[0] if rows else None)
     if not row:
-        return []
+        return {"zones": [], "flow": [], "dyn": []}
     zones = [z for c in row.get("working_zone_detail_list") or [] for z in c.get("zone_list") or []]
     if not zones:
         zones = [z.strip() for z in str(row.get("zones") or "").split(",") if z.strip()]
-    return sorted(set(zones))
+    flow = [str(x) for x in row.get("setting_group_id_list") or [] if x not in (None, "", 0)]
+    dyn_rows = row.get("dynamic_wave_group_list") or row.get("dynamic_wave_order_group_list") or []
+    dyn = [str(g.get("group_id")) for g in dyn_rows if isinstance(g, dict) and g.get("group_id")]
+    return {"zones": sorted(set(zones)), "flow": sorted(set(flow)), "dyn": sorted(set(dyn))}
+
+
+def picker_zones(s, uid):
+    return picker_skill(s, uid)["zones"]

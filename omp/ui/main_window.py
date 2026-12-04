@@ -1,10 +1,14 @@
 import time
 
 from PySide6.QtCore import QThread, QTimer, Signal, Qt
-from PySide6.QtWidgets import QApplication, QDockWidget, QLabel, QMainWindow, QTabWidget, QVBoxLayout, QWidget
+import json
+from datetime import datetime
+
+from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QLabel, QMainWindow, QMessageBox, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from .. import updater
-from ..core import api, assign, settings
+from ..core import api, assign, settings, settings_io
 from ..core.fetcher import Cache, run_refresh
 from ..core.session import WmsSession
 from ..version import APP_NAME, CURRENT_VERSION
@@ -62,6 +66,8 @@ class MainWindow(QMainWindow):
         self.picker.toggle_assign.connect(lambda: self.dock.setVisible(not self.dock.isVisible()))
         self.setting.saved.connect(self.on_saved)
         self.setting.sync_requested.connect(self.sync)
+        self.setting.export_requested.connect(self.export_settings)
+        self.setting.import_requested.connect(self.import_settings)
         self.apply_cfg()
 
         self.timer = QTimer(self)
@@ -89,6 +95,42 @@ class MainWindow(QMainWindow):
         self.assign.set_config(cfg)
         if settings.structure_signature(cfg) != old:
             self.refresh()
+
+    # ---------- export / import cài đặt (đồng bộ nhiều máy) ----------
+    def export_settings(self):
+        cfg = self.setting.current_config()
+        if cfg is None:
+            return
+        name = f"omp_settings_{self.whs or 'kho'}_{datetime.now():%Y%m%d_%H%M}.json"
+        path, _ = QFileDialog.getSaveFileName(self, "Export cài đặt", name, "JSON (*.json)")
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(settings_io.export_payload(cfg, self.whs, CURRENT_VERSION), f, ensure_ascii=False, indent=2)
+        except OSError as e:
+            return QMessageBox.critical(self, "Export", f"Không ghi được file: {e}")
+        QMessageBox.information(self, "Export", f"Đã export cài đặt:\n{path}\n\nGửi file này sang máy khác rồi bấm Import cài đặt.")
+
+    def import_settings(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import cài đặt", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as f:
+                new, file_whs = settings_io.parse_import(json.load(f), self.cfg)
+        except (OSError, ValueError) as e:   # json.JSONDecodeError là ValueError
+            return QMessageBox.critical(self, "Import", f"File không hợp lệ: {e}")
+        warn = ""
+        if file_whs and self.whs and file_whs != self.whs:
+            warn = f"\n\nCHÚ Ý: file xuất từ kho {file_whs}, còn app đang ở kho {self.whs}."
+        if QMessageBox.question(self, "Import cài đặt",
+                                f"Ghi đè toàn bộ cài đặt của kho {self.whs or ''} bằng file này?\n"
+                                f"(Email đăng nhập và giao diện light/dark của máy này được giữ nguyên.){warn}") != QMessageBox.Yes:
+            return
+        self.setting.set_config(new)
+        self.on_saved(new)
+        QMessageBox.information(self, "Import", "Đã import và áp dụng cài đặt.")
 
     # ---------- vòng lặp ----------
     def tick(self):

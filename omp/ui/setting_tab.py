@@ -15,6 +15,8 @@ TIME_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
 class SettingTab(QWidget):
     saved = Signal(dict)
     sync_requested = Signal()
+    export_requested = Signal()
+    import_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -105,9 +107,14 @@ class SettingTab(QWidget):
         hb = QHBoxLayout()
         b_sync = QPushButton("Sync danh sách rule từ WMS")
         b_sync.clicked.connect(self.sync_requested.emit)
+        b_exp, b_imp = QPushButton("Export cài đặt"), QPushButton("Import cài đặt")
+        b_exp.setToolTip("Xuất toàn bộ cài đặt (nhóm, rule, COT, ngưỡng...) ra file .json để gửi máy khác")
+        b_imp.setToolTip("Nạp file cài đặt từ máy khác — ghi đè cài đặt hiện tại của kho này")
+        b_exp.clicked.connect(self.export_requested.emit)
+        b_imp.clicked.connect(self.import_requested.emit)
         b_save = QPushButton("Lưu && áp dụng")
         b_save.clicked.connect(self._save)
-        hb.addWidget(b_sync); hb.addStretch(); hb.addWidget(b_save)
+        hb.addWidget(b_sync); hb.addWidget(b_exp); hb.addWidget(b_imp); hb.addStretch(); hb.addWidget(b_save)
         right.addLayout(hb)
 
     # ---------- nạp / ghi ----------
@@ -229,11 +236,17 @@ class SettingTab(QWidget):
         self.glist.takeItem(r)
         self.glist.setCurrentRow(max(0, r - 1))
 
-    def _save(self):
+    def current_config(self):
+        """Cấu hình đang hiển thị trên form (kể cả phần chưa bấm Lưu). None nếu dữ liệu sai."""
         if self.cur is not None and not self._commit():
-            return
+            return None
         c = self.cfg
         c["factor"], c["mode"], c["refresh_min"] = self.factor.value(), self.mode.currentText(), self.refresh.value()
         c["picker_ttl_min"], c["theme"], c["user_email"] = self.ttl.value(), self.theme.currentText(), self.email.text().strip()
         c["picker_skill_rule_id"] = self.rule_id.text().strip() or "Pick0452"
-        self.saved.emit(copy.deepcopy(c))
+        return copy.deepcopy(c)
+
+    def _save(self):
+        c = self.current_config()
+        if c is not None:
+            self.saved.emit(c)

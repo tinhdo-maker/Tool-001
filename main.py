@@ -1,7 +1,9 @@
 import sys
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
+from omp.resources import resource_path
 from omp.ui.main_window import MainWindow
 
 
@@ -16,7 +18,14 @@ def _crash(exc_type, exc, tb):
 
 def main():
     sys.excepthook = _crash
+    if sys.platform == "win32":   # để thanh taskbar hiện đúng icon của app (không gộp vào python.exe)
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OutboundMasterPicking.App")
+        except Exception:  # noqa: BLE001
+            pass
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(resource_path("assets/icon.ico")))
     w = MainWindow()
     w.show()
     sys.exit(app.exec())

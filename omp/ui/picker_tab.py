@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
@@ -14,20 +15,63 @@ def fmt_p(p):
     return ("%.2f" % p).rstrip("0").rstrip(".") if p else "0"
 
 
+class CopyTable(QTableWidget):
+    """Bấm vào ô Email = copy ngay vào clipboard. Ctrl+C copy ô đang chọn (bất kỳ cột nào)."""
+    copied = Signal(str)
+
+    def __init__(self, rows, headers, email_col=0):
+        super().__init__(len(rows), len(headers))
+        self.email_col = email_col
+        self.setHorizontalHeaderLabels(headers)
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.setSelectionBehavior(QTableWidget.SelectItems)
+        self.setSelectionMode(QTableWidget.SingleSelection)
+        self.setMouseTracking(True)
+        for r, row in enumerate(rows):
+            for c, v in enumerate(row):
+                it = QTableWidgetItem(str(v))
+                if c == email_col:
+                    f = QFont(); f.setUnderline(True); it.setFont(f)
+                    it.setForeground(QColor("#4A90D9"))
+                    it.setToolTip("Bấm để copy email")
+                self.setItem(r, c, it)
+        self.cellClicked.connect(self._clicked)
+
+    def _copy(self, text):
+        QGuiApplication.clipboard().setText(text)
+        self.copied.emit(text)
+
+    def _clicked(self, r, c):
+        it = self.item(r, c)
+        if it and c == self.email_col:
+            self._copy(it.text())
+
+    def mouseMoveEvent(self, e):
+        it = self.itemAt(e.position().toPoint())
+        self.viewport().setCursor(Qt.PointingHandCursor if it is not None and it.column() == self.email_col
+                                  else Qt.ArrowCursor)
+        super().mouseMoveEvent(e)
+
+    def keyPressEvent(self, e):
+        if e.matches(QKeySequence.Copy) and self.currentItem():
+            return self._copy(self.currentItem().text())
+        super().keyPressEvent(e)
+
+
 class PickersDialog(QDialog):
     def __init__(self, title, rows, headers, parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.resize(640, 380)
-        t = QTableWidget(len(rows), len(headers))
-        t.setHorizontalHeaderLabels(headers)
-        t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        t.setEditTriggers(QTableWidget.NoEditTriggers)
-        for r, row in enumerate(rows):
-            for c, v in enumerate(row):
-                t.setItem(r, c, QTableWidgetItem(str(v)))
+        self.resize(760, 400)
         lay = QVBoxLayout(self)
-        lay.addWidget(t)
+        self.hint = QLabel("Bấm vào email để copy")
+        self.hint.setStyleSheet("background:transparent;")
+        lay.addWidget(self.hint)
+        self.table = CopyTable(rows, headers)
+        self.table.copied.connect(lambda t: (self.hint.setText(f"✓ Đã copy: {t}"),
+                                             self.hint.setStyleSheet("background:transparent;color:#1B8E3E;font-weight:bold;")))
+        lay.addWidget(self.table)
 
 
 class ZoneCard(QFrame):
@@ -36,8 +80,10 @@ class ZoneCard(QFrame):
         self.setFixedWidth(CARD_W)
         if zv.state == "green":
             border, bg = pal["green_border"], pal["green_bg"][zv.level - 1]
-        else:
+        elif zv.state == "red":
             border, bg = pal["red_border"], pal["red_bg"][zv.level - 1]
+        else:   # No Picker: nền trắng, viền trung tính, chỉ chữ "No Picker" màu đỏ — ngoài phân loại xanh/đỏ
+            border, bg = pal["border"], pal["panel"]
         self.setStyleSheet(f"ZoneCard{{background:{bg};border:2px solid {border};border-radius:10px;}}"
                            f"QLabel{{background:transparent;}}")
         lay = QVBoxLayout(self)
@@ -50,17 +96,20 @@ class ZoneCard(QFrame):
         head.addStretch()
         if zv.state == "no_picker":
             tag = QLabel("No Picker")
-            tag.setStyleSheet(f"background:{border};color:white;border-radius:6px;padding:1px 6px;font-weight:bold;font-size:11px;")
+            tag.setStyleSheet(f"color:{pal['red_border']};font-weight:bold;font-size:12px;")
             head.addWidget(tag)
         lay.addLayout(head)
         lay.addWidget(QLabel(f"Flow: {zv.flow} đơn"))
         lay.addWidget(QLabel(f"Dyn: {zv.dyn} task"))
-        btn = QPushButton(f"Picker: {fmt_p(zv.pickers)}")
-        btn.setCursor(Qt.PointingHandCursor)
-        btn.setStyleSheet(f"QPushButton{{background:transparent;color:{border};text-align:left;padding:0;"
-                          "text-decoration:underline;font-weight:bold;}")
-        btn.clicked.connect(lambda: on_pickers(zv))
-        lay.addWidget(btn)
+        if zv.state == "no_picker":
+            lay.addWidget(QLabel("Picker: 0"))
+        else:
+            btn = QPushButton(f"Picker: {fmt_p(zv.pickers)}")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setStyleSheet(f"QPushButton{{background:transparent;color:{border};text-align:left;padding:0;"
+                              "text-decoration:underline;font-weight:bold;}")
+            btn.clicked.connect(lambda: on_pickers(zv))
+            lay.addWidget(btn)
         if zv.score is not None:
             tip = f"Điểm = (Flow/hệ số + Dyn)/Picker = {zv.score:.2f}"
         else:
@@ -121,11 +170,13 @@ class PickerTab(QWidget):
         bar.addWidget(self.status, 1)
         b_multi = QPushButton("Picker nhiều zone")
         b_multi.clicked.connect(self._show_multi)
+        self.b_dev = QPushButton("Picker lệch rule (0)")
+        self.b_dev.clicked.connect(self._show_dev)
         b_ref = QPushButton("Làm mới ngay")
         b_ref.clicked.connect(self.refresh_requested.emit)
         b_asg = QPushButton("Assign ▸")
         b_asg.clicked.connect(self.toggle_assign.emit)
-        for b in (b_multi, b_ref, b_asg):
+        for b in (self.b_dev, b_multi, b_ref, b_asg):
             bar.addWidget(b)
         right.addLayout(bar)
         self.cot_line = QLabel()
@@ -164,6 +215,7 @@ class PickerTab(QWidget):
 
     def set_snapshot(self, snap):
         self.snap = snap
+        self.b_dev.setText(f"Picker lệch rule ({len(snap.get('deviations', []))})")
         self.render()
 
     def set_status(self, text):
@@ -218,7 +270,8 @@ class PickerTab(QWidget):
         else:
             self.cot_line.setText(f"<b>COT {info['time'][:5]}:</b> chưa có đơn pending theo zone" if info else "")
         flow, dyn = self._group_inputs(g)
-        zones = compute_zones(flow, dyn, self.snap["pickers"], g["thr_flow"], g["thr_dyn"],
+        pk = self.snap["pickers"].get("total" if g["kind"] == "total" else g["id"], {})
+        zones = compute_zones(flow, dyn, pk, g["thr_flow"], g["thr_dyn"],
                               self.cfg["factor"] or 20, self.cfg["mode"])
         for zv in zones:
             self.cards.append(ZoneCard(zv, pal, self._show_pickers))
@@ -237,13 +290,24 @@ class PickerTab(QWidget):
 
     # ---------- dialog ----------
     def _show_pickers(self, zv):
-        rows = [(p["email"], p["name"], p["n"], f"1/{p['n']}") for p in zv.people]
-        PickersDialog(f"Picker zone {zv.zone}", rows, ["Email", "Tên", "Số zone được gán", "Tính"], self).exec()
+        rows = [(p["email"], p["name"], p["n"], f"1/{p['n']}", ", ".join(p.get("groups", []))) for p in zv.people]
+        PickersDialog(f"Picker zone {zv.zone}", rows, ["Email", "Tên", "Số zone được gán", "Tính", "Nhóm"], self).exec()
+
+    def _show_dev(self):
+        devs = (self.snap or {}).get("deviations", [])
+        rows = [(d["email"], d["name"], f"{d['group']} ({d['share']:.0%} rule)" if d["group"] else "Không xác định",
+                 "\n".join(d["extra"]), "\n".join(d["missing"])) for d in devs]
+        dlg = PickersDialog("Picker gán lệch rule so với config nhóm", rows,
+                            ["Email", "Tên", "Nhóm gần nhất", "Rule thừa", "Rule thiếu"], self)
+        dlg.hint.setText("Bấm vào email để copy · Rule thừa = picker có nhưng nhóm không có · Rule thiếu = nhóm có nhưng picker chưa có")
+        dlg.table.resizeRowsToContents()
+        dlg.resize(1100, 460)
+        dlg.exec()
 
     def _show_multi(self):
         multi = (self.snap or {}).get("multi", [])
-        rows = [(m["email"], m["name"], len(m["zones"]), ", ".join(m["zones"])) for m in multi]
-        PickersDialog("Picker được gán nhiều zone", rows, ["Email", "Tên", "Số zone", "Zone"], self).exec()
+        rows = [(m["email"], m["name"], len(m["zones"]), ", ".join(m["zones"]), ", ".join(m.get("groups", []))) for m in multi]
+        PickersDialog("Picker được gán nhiều zone", rows, ["Email", "Tên", "Số zone", "Zone", "Nhóm"], self).exec()
 
     @staticmethod
     def stamp(ts):

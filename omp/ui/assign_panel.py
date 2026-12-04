@@ -1,9 +1,9 @@
 import queue
 
-from PySide6.QtCore import QThread, Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
+from PySide6.QtCore import QSize, QThread, Qt, Signal
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
                                QLineEdit, QListView, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
-                               QRadioButton, QTextEdit, QVBoxLayout, QWidget, QFormLayout)
+                               QRadioButton, QScrollArea, QTextEdit, QVBoxLayout, QWidget)
 
 from ..core import assign
 
@@ -64,17 +64,42 @@ class WaveTypeDialog(QDialog):
         return [b.property("v") for b in self.boxes if b.isChecked()]
 
 
+def _field_label(text):
+    l = QLabel(text)
+    l.setObjectName("fieldlabel")
+    l.setWordWrap(True)
+    return l
+
+
+def _card_radio(text):
+    r = QRadioButton(text)
+    r.setObjectName("optcard")
+    r.setCursor(Qt.PointingHandCursor)
+    return r
+
+
 class AssignPanel(QWidget):
+    """Format theo tab Assign của Assign Picker Pro: Zone -> Type đơn (3 thẻ ngang) -> Wave đơn (thẻ dọc)
+    -> ô nhập mã nhân viên -> Set rule -> log."""
     def __init__(self, host):
         super().__init__()
         self.host, self.worker = host, None
-        self.setMinimumWidth(360)
-        lay = QVBoxLayout(self)
-        self.zone_lbl = QLabel("Zone (0)")
+        self.setMinimumWidth(380)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        sc = QScrollArea(); sc.setWidgetResizable(True)
+        outer.addWidget(sc)
+        body = QWidget(); sc.setWidget(body)
+        lay = QVBoxLayout(body)
+        lay.setSpacing(8)
+
+        # --- Zone (giữ nguyên) ---
+        self.zone_lbl = _field_label("Zone (0)")
         lay.addWidget(self.zone_lbl)
         self.zones = QListWidget()
         self.zones.setFlow(QListView.LeftToRight); self.zones.setWrapping(True)
         self.zones.setResizeMode(QListView.Adjust); self.zones.setFixedHeight(150)
+        self.zones.setGridSize(QSize(86, 28)); self.zones.setTextElideMode(Qt.ElideNone)
         self.zones.itemChanged.connect(self._count)
         lay.addWidget(self.zones)
         hb = QHBoxLayout()
@@ -82,25 +107,33 @@ class AssignPanel(QWidget):
             b = QPushButton(text); b.clicked.connect(lambda _=False, s=state: self._set_all(s)); hb.addWidget(b)
         lay.addLayout(hb)
 
-        row = QHBoxLayout()
-        self.rb = {}
-        grp = QButtonGroup(self)
+        # --- Type đơn ---
+        lay.addWidget(_field_label("Type đơn"))
+        row = QHBoxLayout(); row.setSpacing(8)
+        self.rb, self.type_grp = {}, QButtonGroup(self)
         for key, label in (("both", "Both"), ("dynamic", "Only Dynamic"), ("flow", "Only Flow")):
-            r = QRadioButton(label); grp.addButton(r); row.addWidget(r); self.rb[key] = r
+            r = _card_radio(label); self.type_grp.addButton(r); row.addWidget(r, 1); self.rb[key] = r
         self.rb["both"].setChecked(True)
         lay.addLayout(row)
-        f = QFormLayout()
-        self.wave = QComboBox()
-        f.addRow("Wave (nhóm)", self.wave)
-        lay.addLayout(f)
+
+        # --- Wave đơn (nhóm trong Setting) ---
+        lay.addWidget(_field_label("Wave đơn"))
+        self.wave_box = QVBoxLayout(); self.wave_box.setSpacing(7)
+        self.wave_grp, self.wave_btns = QButtonGroup(self), []
+        lay.addLayout(self.wave_box)
+
+        # --- Mã nhân viên ---
+        lay.addWidget(_field_label("Ops ID hoặc Email — mỗi dòng 1 mục, hoặc cách nhau bởi dấu phẩy (có thể trộn lẫn)"))
         self.raw = QPlainTextEdit()
-        self.raw.setPlaceholderText("Ops ID hoặc Email, mỗi dòng một người (có thể trộn)")
+        self.raw.setPlaceholderText("624416\n624417\nten@spxexpress.com")
         self.raw.setFixedHeight(110)
         lay.addWidget(self.raw)
         self.btn = QPushButton("Set rule")
+        self.btn.setObjectName("primary")
+        self.btn.setCursor(Qt.PointingHandCursor)
         self.btn.clicked.connect(self.run)
         lay.addWidget(self.btn)
-        self.out = QTextEdit(); self.out.setReadOnly(True)
+        self.out = QTextEdit(); self.out.setReadOnly(True); self.out.setMinimumHeight(140)
         lay.addWidget(self.out, 1)
 
     # ---- dữ liệu từ cấu hình ----
@@ -114,16 +147,23 @@ class AssignPanel(QWidget):
             it.setCheckState(Qt.Checked if z in keep else Qt.Unchecked); self.zones.addItem(it)
         self.zones.blockSignals(False)
         self._count()
-        cur = self.wave.currentData()
-        self.wave.clear()
+        cur = self.current_wave_id()
+        for r in self.wave_btns:
+            self.wave_grp.removeButton(r); self.wave_box.removeWidget(r); r.deleteLater()
+        self.wave_btns = []
         for g in cfg["groups"]:
             if g["kind"] != "total":
-                self.wave.addItem(g["name"], g["id"])
-        i = self.wave.findData(cur)
-        if i >= 0:
-            self.wave.setCurrentIndex(i)
+                r = _card_radio(g["name"]); r.setProperty("gid", g["id"])
+                self.wave_grp.addButton(r); self.wave_box.addWidget(r); self.wave_btns.append(r)
+        pick = next((r for r in self.wave_btns if r.property("gid") == cur), self.wave_btns[0] if self.wave_btns else None)
+        if pick:
+            pick.setChecked(True)
         if not zs:
             self.zone_lbl.setText("Zone — chưa có danh sách, vào Setting bấm Sync")
+
+    def current_wave_id(self):
+        r = next((r for r in self.wave_btns if r.isChecked()), None)
+        return r.property("gid") if r else None
 
     def _count(self, *_):
         n = sum(self.zones.item(i).checkState() == Qt.Checked for i in range(self.zones.count()))
@@ -147,7 +187,7 @@ class AssignPanel(QWidget):
             return
         if h.session.state != "ready" or not h.whs:
             return self._log("err", "Chưa đăng nhập WMS / chưa chọn kho.")
-        g = next((x for x in h.cfg["groups"] if x["id"] == self.wave.currentData()), None)
+        g = next((x for x in h.cfg["groups"] if x["id"] == self.current_wave_id()), None)
         if not g:
             return self._log("err", "Chưa có nhóm nào để làm Wave.")
         typ = next(k for k, r in self.rb.items() if r.isChecked())
