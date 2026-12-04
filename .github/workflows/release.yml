@@ -35,3 +35,5 @@ jobs:
           git add version.json
           git commit -m "release ${GITHUB_REF_NAME}: cập nhật version.json" || echo "không đổi"
           git push origin main
+          env:
+  PYTHONUTF8: "1"
