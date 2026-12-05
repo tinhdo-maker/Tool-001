@@ -123,25 +123,37 @@ def report_sheets(data):
     wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
         for ws in wb.worksheets:
+            try:
+                ws.reset_dimensions()      # file export WMS có thể khai báo vùng dữ liệu sai (vd A1) -> đọc thiếu
+            except Exception:  # noqa: BLE001
+                pass
             yield ws.title, ws.iter_rows(values_only=True)
     finally:
         wb.close()
 
 
 def parse_report(data, name, key):
-    grouped, raw, filtered, files, sheets = {}, 0, 0, 0, 0
+    grouped, raw, filtered, files, sheets, diag = {}, 0, 0, 0, 0, []
     required = ["WMS Order No", "Status", "New 3PL"] + (["Buyer State"] if key == "intra" else [])
     for filename, workbook in report_files(data, name):
         files += 1
         try:
             valid = 0
             for sheetname, rows in report_sheets(workbook):
-                headers = next(rows, None)
+                headers, seen = None, []
+                for _ in range(15):
+                    r = next(rows, None)
+                    if r is None:
+                        break
+                    if len(seen) < 3:
+                        seen.append([str(v).strip() for v in r[:8] if v is not None and str(v).strip()])
+                    if any(str(v).strip() == "WMS Order No" for v in r if v is not None):
+                        headers = r
+                        break
                 if headers is None:
+                    diag.append(f"{sheetname!r}: {seen}")
                     continue
                 idx = {str(v if v is not None else "").strip(): i for i, v in enumerate(headers)}
-                if "WMS Order No" not in idx:
-                    continue
                 for col in required:
                     if col not in idx:
                         raise ValueError(f"Sheet {sheetname}: Report thiếu {col}")
@@ -173,7 +185,8 @@ def parse_report(data, name, key):
                         if v:
                             o[dest].add(str(v))
             if not valid:
-                raise ValueError("Report thiếu WMS Order No hoặc không có sheet dữ liệu đơn.")
+                raise ValueError("Report thiếu WMS Order No hoặc không có sheet dữ liệu đơn. "
+                                 + ("Các sheet đọc được (tên + vài dòng đầu): " + " | ".join(diag)[:400] if diag else "File không có sheet nào."))
         except Exception as exc:  # noqa: BLE001
             raise ValueError(f"{filename}: {exc}") from exc
     orders = [o for o in grouped.values() if o["order_status"] != CANCEL]

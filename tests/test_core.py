@@ -180,6 +180,19 @@ def test_cot_report():
     assert cr.progress(r["orders"]) == (1, 2, 50.0)
     assert [o["order_number"] for o in cr.parse_report(_xlsx(rows), "x.xlsx", "aha")["orders"]] == ["OB5"]
     assert cr.fold("Hà Nội Đơn") == "ha noi don"
+    # file export WMS: khai báo vùng dữ liệu sai (A1) và/hoặc có dòng tiêu đề phụ phía trên header
+    import re
+    def bad_dim(d):
+        zi, o = zipfile.ZipFile(io.BytesIO(d)), io.BytesIO()
+        with zipfile.ZipFile(o, "w") as zo:
+            for n in zi.namelist():
+                c = zi.read(n)
+                if n.startswith("xl/worksheets/sheet"): c = re.sub(rb'<dimension ref="[^"]*"/>', b'<dimension ref="A1"/>', c)
+                zo.writestr(n, c)
+        return o.getvalue()
+    for rows_ in ([H, rows[1]], [["Báo cáo"], H, rows[1]]):
+        for d in (_xlsx(rows_), bad_dim(_xlsx(rows_))):
+            assert [o["order_number"] for o in cr.parse_report(d, "x.xlsx", "intra")["orders"]] == ["OB1"]
     try: cr.parse_report(_xlsx([["a", "b"]]), "x.xlsx", "intra"); assert False
     except ValueError: pass
 
