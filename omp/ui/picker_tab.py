@@ -165,12 +165,15 @@ class PickerTab(QWidget):
 
         right = QVBoxLayout()
         root.addLayout(right, 1)
-        bar = QHBoxLayout()
         self.status = QLabel("Đang khởi động...")
-        bar.addWidget(self.status, 1)
+        self.status.setWordWrap(True)
+        self.status.setMinimumWidth(0)           # dòng trạng thái dài không được ép bề ngang tối thiểu của cả tab
+        right.addWidget(self.status)
+        bar = QHBoxLayout()
+        bar.addStretch()
         b_multi = QPushButton("Picker nhiều zone")
         b_multi.clicked.connect(self._show_multi)
-        self.b_dev = QPushButton("Picker lệch rule (0)")
+        self.b_dev = QPushButton("Picker thừa rule (0)")
         self.b_dev.clicked.connect(self._show_dev)
         b_ref = QPushButton("Làm mới ngay")
         b_ref.clicked.connect(self.refresh_requested.emit)
@@ -215,7 +218,7 @@ class PickerTab(QWidget):
 
     def set_snapshot(self, snap):
         self.snap = snap
-        self.b_dev.setText(f"Picker lệch rule ({len(snap.get('deviations', []))})")
+        self.b_dev.setText(f"Picker thừa rule ({len(snap.get('deviations', []))})")
         self.render()
 
     def set_status(self, text):
@@ -296,12 +299,12 @@ class PickerTab(QWidget):
     def _show_dev(self):
         devs = (self.snap or {}).get("deviations", [])
         rows = [(d["email"], d["name"], f"{d['group']} ({d['share']:.0%} rule)" if d["group"] else "Không xác định",
-                 "\n".join(d["extra"]), "\n".join(d["missing"])) for d in devs]
-        dlg = PickersDialog("Picker gán lệch rule so với config nhóm", rows,
-                            ["Email", "Tên", "Nhóm gần nhất", "Rule thừa", "Rule thiếu"], self)
-        dlg.hint.setText("Bấm vào email để copy · Rule thừa = picker có nhưng nhóm không có · Rule thiếu = nhóm có nhưng picker chưa có")
+                 "\n".join(d["extra"])) for d in devs]
+        dlg = PickersDialog("Picker gán thừa rule so với config nhóm", rows,
+                            ["Email", "Tên", "Nhóm gần nhất", "Rule thừa"], self)
+        dlg.hint.setText("Bấm vào email để copy · Rule thừa = picker có nhưng nhóm không có (rule thiếu không báo)")
         dlg.table.resizeRowsToContents()
-        dlg.resize(1100, 460)
+        dlg.resize(1000, 460)
         dlg.exec()
 
     def _show_multi(self):

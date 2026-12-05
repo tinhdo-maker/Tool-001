@@ -112,15 +112,14 @@ def run_refresh(session, whs, cfg, cache, progress, now=None, save_ops=None):
     for em, name, info in people:
         zones = info["zones"]
         best, share = classify(info, groups)
+        # Chỉ báo rule THỪA so với nhóm gần nhất. Rule thiếu (picker chưa đủ rule của nhóm / chưa có rule nào) bỏ qua hoàn toàn.
+        ex, _ms = deviation(info, best, groups, cfg)
         if best is None:
-            if zones or _ids(info):
-                ex, ms = deviation(info, None, groups, cfg)
-                devs.append({"email": em, "name": name, "group": "", "share": share,
-                             "extra": ex or ["(chưa gán rule nào)"], "missing": ms})
+            if ex:
+                devs.append({"email": em, "name": name, "group": "", "share": share, "extra": ex})
             continue
-        ex, ms = deviation(info, best, groups, cfg)
-        if ex or ms:
-            devs.append({"email": em, "name": name, "group": best["name"], "share": share, "extra": ex, "missing": ms})
+        if ex:
+            devs.append({"email": em, "name": name, "group": best["name"], "share": share, "extra": ex})
         if not zones:
             continue
         n = len(zones)
@@ -134,7 +133,7 @@ def run_refresh(session, whs, cfg, cache, progress, now=None, save_ops=None):
     snap["pickers"], snap["multi"], snap["deviations"] = pickers, multi, devs
     unk = sum(1 for d in devs if not d["group"])
     if unk:
-        warn.append(f"{unk} picker không có nhóm nào chiếm >50% rule nên không được tính — xem nút \"Picker lệch rule\".")
+        warn.append(f"{unk} picker không có nhóm nào chiếm >50% rule nên không được tính — xem nút \"Picker thừa rule\".")
 
     # 3) COT đang báo của từng nhóm + pending (COT backlog) + top zone
     active = {g["id"]: r for g in groups if (r := cotmod.find_active(g["cots"], now))}
@@ -146,10 +145,10 @@ def run_refresh(session, whs, cfg, cache, progress, now=None, save_ops=None):
     for g in groups:
         if g["id"] not in active:
             continue
-        cdt, c, _stop = active[g["id"]]
+        cdt, c, stop = active[g["id"]]
         row = backlog.get(cdt.date(), {}).get(cdt.strftime("%H:%M"))
-        info = {"time": c["time"], "dt": cdt.isoformat(), "late": cdt < now,
-                "pending": int(row.get("created_count") or 0) if row else 0,
+        info = {"time": c["time"], "dt": cdt.isoformat(), "late": cotmod.is_late(cdt, stop, now),
+                "pending": int(row.get("created_count") or 0) + int(row.get("pending_pick_count") or 0) if row else 0,   # created + pending pick
                 "completion": row.get("completion") if row else None, "top": []}
         cflow = {}
         if g["flow_groups"]:

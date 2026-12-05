@@ -20,6 +20,18 @@ JS_WHS = """() => { const el = document.querySelector('.whs-select .ssc-select-s
                    return el ? el.innerText.trim() : ''; }"""
 
 
+JS_DOWNLOAD = """async ({url}) => {
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 90000);
+  try {
+    const r = await fetch(url, {method: 'GET', credentials: 'include', signal: ctrl.signal});
+    if (!r.ok) return {status: r.status, data: ''};
+    const bytes = new Uint8Array(await r.arrayBuffer()); let text = '';
+    for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    return {status: r.status, data: btoa(text)};
+  } finally { clearTimeout(timer); }
+}"""
+
+
 class WmsError(Exception):
     pass
 
@@ -103,6 +115,8 @@ class WmsSession(threading.Thread):
             pass
 
     def _do(self, fut, method, path, body):
+        if method == "DOWNLOAD":
+            return self._download(fut, path)
         try:
             wait = self._last + self.GAP + random.random() * self.JITTER - time.time()
             if wait > 0:
@@ -130,12 +144,40 @@ class WmsSession(threading.Thread):
         except Exception as e:  # noqa: BLE001
             fut.set_exception(e)
 
+    def _download(self, fut, url):
+        """Tải file nhị phân (report Export) bằng phiên đăng nhập trong trang. Chỉ nhận link /oss_downloads_v2/ của WMS."""
+        import base64
+        from urllib.parse import urlsplit
+        try:
+            u = urlsplit(url if url.startswith("http") else BASE + url)
+            if f"{u.scheme}://{u.netloc}" != BASE or not u.path.startswith("/oss_downloads_v2/"):
+                raise WmsError("Link tải không phải report WMS.")
+            wait = self._last + self.GAP + random.random() * self.JITTER - time.time()
+            if wait > 0:
+                self.page.wait_for_timeout(int(wait * 1000))
+            res = self.page.evaluate(JS_DOWNLOAD, {"url": u.geturl()})
+            self._last = time.time()
+            if res["status"] in (403, 429):
+                raise RateLimited(f"HTTP {res['status']} khi tải report — đã dừng, không tự gọi lại")
+            if res["status"] != 200 or not res["data"]:
+                raise WmsError(f"Tải report thất bại (HTTP {res['status']})")
+            fut.set_result(base64.b64decode(res["data"]))
+        except Exception as e:  # noqa: BLE001
+            fut.set_exception(e)
+
     # ---------- gọi từ thread khác ----------
     def request(self, method, path, body=None, timeout=90):
         if self.state == "closed":
             raise WmsError("Cửa sổ Chrome đã đóng — khởi động lại app")
         fut = Future()
         self.q.put((fut, method, path, body))
+        return fut.result(timeout)
+
+    def download(self, url, timeout=180):
+        if self.state == "closed":
+            raise WmsError("Cửa sổ Chrome đã đóng — khởi động lại app")
+        fut = Future()
+        self.q.put((fut, "DOWNLOAD", url, None))
         return fut.result(timeout)
 
     def stop(self):

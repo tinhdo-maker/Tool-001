@@ -27,7 +27,7 @@ Tab Setting → Sync danh sách rule (tự chạy lần đầu) → mỗi nhóm 
 ## Quy tắc tính
 - Dyn = số task `task_status=0`; task nhiều zone ("A2,A3") tính 1 task cho mỗi zone.
 - Điểm zone = (Flow/hệ số + Dyn) / Picker. Đỏ = dư người (không đạt ngưỡng), xanh = đạt Flow/Picker ≥ X **hoặc** Dyn/Picker ≥ Y (đổi OR/AND ở Setting).
-- Picker: người có hoạt động trong khung giờ tròn hiện tại; gán n zone → mỗi zone tính 1/n. **Picker tính vào nhóm gần nhất**: nhóm có >50% rule (Flow Pick + Dynamic Wave) của picker nằm trong config nhóm đó; Total = hợp các nhóm; không nhóm nào >50% thì bị bỏ + cảnh báo. Nút "Picker lệch rule" liệt kê rule thừa/thiếu so với config nhóm (picker cố ý gán Only Flow/Only Dynamic cũng sẽ hiện là thiếu).
+- Picker: người có hoạt động trong khung giờ tròn hiện tại; gán n zone → mỗi zone tính 1/n. **Picker tính vào nhóm gần nhất**: nhóm có >50% rule (Flow Pick + Dynamic Wave) của picker nằm trong config nhóm đó; Total = hợp các nhóm; không nhóm nào >50% thì bị bỏ + cảnh báo. Nút "Picker thừa rule" chỉ liệt kê rule THỪA so với config nhóm gần nhất; rule thiếu (kể cả picker cố ý gán Only Flow/Only Dynamic) bỏ qua hoàn toàn.
 - Zone có việc mà 0 picker → "No Picker": nền trắng, chữ đỏ, ghim đầu, không nằm trong 3 mức xanh/đỏ.
 - Bấm vào email trong bảng picker để copy.
 - COT: nhóm hiện COT sớm nhất chưa qua giờ ngừng báo (giờ tuyệt đối; nhỏ hơn giờ COT = ngày hôm sau). Pending = `created_count` bảng COT backlog.

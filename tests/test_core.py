@@ -21,6 +21,13 @@ def test_active_cot():
     # Intra lúc 21:00: 20:00 đã qua giờ ngừng báo (20:30) -> 23:50
     assert cot.find_active(g["intra"]["cots"], datetime(2026, 12, 1, 21, 0))[1]["time"] == "23:50"
 
+    # nhãn "trễ": chỉ trong 5 phút cuối trước giờ ngừng báo (COT 14:45, ngừng báo 15:15)
+    cdt, stop = datetime(2026, 12, 1, 14, 45), datetime(2026, 12, 1, 15, 15)
+    late = lambda h, m: cot.is_late(cdt, stop, datetime(2026, 12, 1, h, m))
+    assert not late(14, 20) and not late(14, 50) and not late(15, 9)       # trước COT / đã qua COT nhưng chưa tới 5' cuối
+    assert late(15, 10) and late(15, 14)                                    # 5' cuối -> báo trễ
+    assert not late(15, 15)                                                 # hết giờ ngừng báo -> sang COT kế tiếp
+
 
 def test_calc():
     flow = {"C1": 392, "A1": 20, "X": 0}
@@ -50,7 +57,7 @@ class Fake:
                 {"task_status": 0, "zone_list": "A2,A3", "cut_off_time": TS(23, 59, 59)},
                 {"task_status": 1, "zone_list": "C1", "cut_off_time": TS(14, 45)}]}
         if "cot_backlog" in path:
-            return {"list": [{"cut_off_time": "14:45", "created_count": 615, "completion": 0.4},
+            return {"list": [{"cut_off_time": "14:45", "created_count": 615, "pending_pick_count": 85, "completion": 0.4},
                              {"cut_off_time": "23:59", "created_count": 2357, "completion": 0.69}]}
         if "productivity" in path:
             return {"total": 5, "list": [{"staff_email": "p1@x", "local_staff_name": "P1"},
@@ -93,16 +100,14 @@ def test_refresh():
     assert pk["normal"]["A2"]["p"] == 1.0 and set(pk["normal"]) == {"A2"} and pk["intra"] == {}
     assert pk["total"]["A2"]["p"] == 1.5 and "B9" not in pk["total"]          # Total = hợp các nhóm
     dv = {d["email"]: d for d in snap["deviations"]}
-    assert set(dv) == {"p1@x", "p2@x", "p4@x", "p5@x"}                         # P3 khớp đúng config Normal
-    assert dv["p1@x"]["missing"] == ["Dyn: 4010"] and dv["p2@x"]["missing"] == ["Flow: VNNFPOG0331"]   # chỉ gán 1 nửa rule của nhóm
+    assert set(dv) == {"p5@x"}      # chỉ báo rule THỪA: P1/P2 thiếu rule, P4 chưa có rule nào, P3 khớp -> bỏ qua
     assert dv["p5@x"]["group"] == "SDD" and dv["p5@x"]["share"] > 0.66
-    assert dv["p5@x"]["extra"] == ["Flow: OTHER (thuộc Normal)"] and dv["p5@x"]["missing"] == []
-    assert dv["p4@x"]["group"] == "" and dv["p4@x"]["extra"] == ["(chưa gán rule nào)"]
+    assert dv["p5@x"]["extra"] == ["Flow: OTHER (thuộc Normal)"]
     assert [m["email"] for m in snap["multi"]] == ["p2@x"] and snap["multi"][0]["groups"] == ["SDD"]
-    assert any("1 picker" in w for w in snap["warnings"])
+    assert not any("không có nhóm nào" in w for w in snap["warnings"])
 
     c = snap["cot"]["sdd"]
-    assert c["time"] == "14:45" and c["pending"] == 615 and not c["late"]
+    assert c["time"] == "14:45" and c["pending"] == 700 and not c["late"]      # pending = created_count + pending_pick_count
     assert c["top"][0]["zone"] == "C1" and c["top"][0]["flow"] == 289
     assert any(t["zone"] == "A2" and t["dyn"] == 1 for t in c["top"])   # task COT 14:45 ở A2
     assert "intra" not in snap["cot"] or True
@@ -132,6 +137,51 @@ def test_settings_io():
     for bad in ({}, {"format": "omp-settings", "settings": {"groups": []}}):
         try: settings_io.parse_import(bad, b); assert False
         except ValueError: pass
+
+
+def _xlsx(rows):
+    import io
+    from openpyxl import Workbook
+    wb = Workbook(); ws = wb.active
+    for r in rows: ws.append(r)
+    b = io.BytesIO(); wb.save(b); return b.getvalue()
+
+
+def test_cot_report():
+    import io, json, zipfile
+    from omp.core import cot_report as cr
+    c = cr.CARRIERS
+    # khung giờ: qua đêm +1 ngày; SPX CK lùi đầu 1 ngày
+    b, e = cr.time_range("2026-12-05", c["intra"], c["intra"]["cots"][1])
+    assert (b, e) == (datetime(2026, 12, 5, 23), datetime(2026, 12, 6, 2))
+    b, e = cr.time_range("2026-12-05", c["spxck"], c["spxck"]["cots"][0])
+    assert (b, e) == (datetime(2026, 12, 4, 17), datetime(2026, 12, 5, 17))
+    body = cr.export_body(datetime(2026, 12, 5, 20), datetime(2026, 12, 5, 23), ["50057", "50021"])
+    ex = json.loads(body["extra_data"])
+    assert body["task_type"] == 722 and ex["channel_id_list"] == ["50057", "50021"] and ex["end_ctime"] - ex["beg_ctime"] == 10800
+    assert cr.choose_job([{"task_id": 1, "ctime": 5}, {"task_id": 2, "ctime": 99}], {"1"}, 100, None)["task_id"] == 2
+    assert cr.choose_job([{"task_id": 9}], set(), 0, 9)["task_id"] == 9
+    # report: ZIP chứa xlsx trong thư mục con; gom theo OBVN, lọc nhà vận chuyển + Hà Nội, loại Cancel
+    H = ["WMS Order No", "Status", "New 3PL", "Buyer State", "Wave Type", "Shopee order SN", "Picking ID", "Basket ID", "SKU Name", "Create Time"]
+    rows = [H,
+            ["OB1", "Picked", "SPX Express", "Hà Nội", "Normal", "SN1", "P1", "B1", "Áo thun", "t1"],
+            ["OB1", "Picked", "SPX Express", "Hà Nội", "Normal", "SN1", "P2", "B2", "Quần", "t1"],       # gộp cùng OBVN
+            ["OB2", "Outbound", "SPX Express NDD - Trong Ngày", "Thành phố Hà Nội", "SDD", "SN2", "", "", "", "t2"],
+            ["OB3", "Cancel", "SPX Express", "Hà Nội", "Normal", "SN3", "", "", "", "t3"],                # bị loại (Cancel)
+            ["OB4", "Picked", "SPX Express", "Hồ Chí Minh", "Normal", "SN4", "", "", "", "t4"],           # sai tỉnh
+            ["OB5", "Picked", "Ahamove", "Hà Nội", "Normal", "SN5", "", "", "", "t5"]]                    # sai nhà vận chuyển
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("sub/a.xlsx", _xlsx(rows)); zf.writestr("__MACOSX/._a.xlsx", b"x")
+    r = cr.parse_report(z.getvalue(), "r.zip", "intra")
+    od = {o["order_number"]: o for o in r["orders"]}
+    assert set(od) == {"OB1", "OB2"} and r["reportFiles"] == 1 and r["rawRows"] == 6 and r["filteredRows"] == 4
+    assert od["OB1"]["picking"] == {"P1", "P2"} and od["OB1"]["bsks"] == {"B1", "B2"} and od["OB1"]["order_status"] == 3
+    assert cr.progress(r["orders"]) == (1, 2, 50.0)
+    assert [o["order_number"] for o in cr.parse_report(_xlsx(rows), "x.xlsx", "aha")["orders"]] == ["OB5"]
+    assert cr.fold("Hà Nội Đơn") == "ha noi don"
+    try: cr.parse_report(_xlsx([["a", "b"]]), "x.xlsx", "intra"); assert False
+    except ValueError: pass
 
 
 if __name__ == "__main__":

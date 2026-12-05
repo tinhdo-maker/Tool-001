@@ -84,10 +84,12 @@ class AssignPanel(QWidget):
     def __init__(self, host):
         super().__init__()
         self.host, self.worker = host, None
-        self.setMinimumWidth(380)
+        self.setMinimumWidth(320)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         sc = QScrollArea(); sc.setWidgetResizable(True)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sc.setFrameShape(QScrollArea.NoFrame)
         outer.addWidget(sc)
         body = QWidget(); sc.setWidget(body)
         lay = QVBoxLayout(body)
@@ -99,7 +101,7 @@ class AssignPanel(QWidget):
         self.zones = QListWidget()
         self.zones.setFlow(QListView.LeftToRight); self.zones.setWrapping(True)
         self.zones.setResizeMode(QListView.Adjust); self.zones.setFixedHeight(150)
-        self.zones.setGridSize(QSize(86, 28)); self.zones.setTextElideMode(Qt.ElideNone)
+        self.zones.setGridSize(QSize(max(70, self.zones.fontMetrics().horizontalAdvance('LC10') + 48), 28)); self.zones.setTextElideMode(Qt.ElideNone)
         self.zones.itemChanged.connect(self._count)
         lay.addWidget(self.zones)
         hb = QHBoxLayout()

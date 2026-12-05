@@ -13,6 +13,7 @@ from ..core.fetcher import Cache, run_refresh
 from ..core.session import WmsSession
 from ..version import APP_NAME, CURRENT_VERSION
 from .assign_panel import AssignPanel
+from .cot_tab import CotTab
 from .picker_tab import PickerTab
 from .setting_tab import SettingTab
 from .theme import qss
@@ -51,6 +52,8 @@ class MainWindow(QMainWindow):
         self.picker = PickerTab()
         self.setting = SettingTab()
         self.tabs.addTab(self.picker, "Picker Manager")
+        self.cot = CotTab(self)
+        self.tabs.addTab(self.cot, "⚡ COT (Intra)")
         self.tabs.addTab(self.setting, "Setting")
         self.setCentralWidget(self.tabs)
 
@@ -63,7 +66,7 @@ class MainWindow(QMainWindow):
         self.dock.hide()
 
         self.picker.refresh_requested.connect(self.refresh)
-        self.picker.toggle_assign.connect(lambda: self.dock.setVisible(not self.dock.isVisible()))
+        self.picker.toggle_assign.connect(self.toggle_assign)
         self.setting.saved.connect(self.on_saved)
         self.setting.sync_requested.connect(self.sync)
         self.setting.export_requested.connect(self.export_settings)
@@ -74,6 +77,20 @@ class MainWindow(QMainWindow):
         self.timer.timeout.connect(self.tick)
         self.timer.start(1000)
         QTimer.singleShot(4000, lambda: updater.check(self))
+
+    def toggle_assign(self):
+        """Ẩn/hiện panel Assign. Khi hiện: cho panel đủ rộng, và nếu cửa sổ quá hẹp thì nới cửa sổ
+        (hoặc nới vừa đủ trong màn hình) để panel không bị đẩy ra ngoài mép phải."""
+        if self.dock.isVisible():
+            return self.dock.hide()
+        self.dock.show()
+        want = max(400, min(520, self.width() // 3))
+        need = self.tabs.minimumSizeHint().width() + want + 24
+        if not (self.isMaximized() or self.isFullScreen()) and self.width() < need:
+            scr = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+            self.resize(min(need, scr.width()), self.height())
+            self.move(max(scr.left(), min(self.x(), scr.right() - self.width())), self.y())
+        self.resizeDocks([self.dock], [want], Qt.Horizontal)
 
     # ---------- cấu hình ----------
     def apply_cfg(self):
