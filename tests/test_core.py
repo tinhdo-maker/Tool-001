@@ -15,11 +15,12 @@ def test_active_cot():
     # 15:30 -> SDD hết COT hôm nay, sang 10:15 ngày mai
     r = cot.find_active(g["sdd"]["cots"], datetime(2026, 12, 1, 15, 30))
     assert r[0] == datetime(2026, 12, 2, 10, 15)
-    # Normal 23:59:59 ngừng báo 00:29 (ngày sau): 00:10 vẫn là COT hôm qua (trễ)
-    r = cot.find_active(g["normal"]["cots"], datetime(2026, 12, 2, 0, 10))
-    assert r[0] == datetime(2026, 12, 1, 23, 59, 59)
-    # Intra lúc 21:00: 20:00 đã qua giờ ngừng báo (20:30) -> 23:50
-    assert cot.find_active(g["intra"]["cots"], datetime(2026, 12, 1, 21, 0))[1]["time"] == "23:50"
+    # Giờ ngừng báo tính CÙNG NGÀY với COT (thường sớm hơn giờ COT). Dùng config tường minh, không phụ thuộc default.
+    normal = [{"time": "23:59:59", "stop": "21:35"}]
+    r = cot.find_active(normal, datetime(2026, 12, 2, 0, 10))     # 00:10 -> COT 23:59:59 của CHÍNH ngày 02, không lùi về 01
+    assert r[0] == datetime(2026, 12, 2, 23, 59, 59)
+    intra = [{"time": "20:00", "stop": "17:35"}, {"time": "23:50", "stop": "21:35"}]
+    assert cot.find_active(intra, datetime(2026, 12, 1, 21, 0))[1]["time"] == "23:50"   # 20:00 đã qua giờ ngừng báo (17:35)
 
     # nhãn "trễ": chỉ trong 5 phút cuối trước giờ ngừng báo (COT 14:45, ngừng báo 15:15)
     cdt, stop = datetime(2026, 12, 1, 14, 45), datetime(2026, 12, 1, 15, 15)
