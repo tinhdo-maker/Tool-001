@@ -113,6 +113,17 @@ def test_refresh():
     assert "intra" not in snap["cot"] or True
 
 
+def test_find_active_not_yesterday():
+    # Normal: COT 23:59 báo tới 15:00 hôm sau -> lúc 14:13 KHÔNG được chọn COT 23:59 hôm qua
+    cots = [{"time": "20:00", "stop": "18:00"}, {"time": "23:59", "stop": "15:00"}]
+    now = datetime(2026, 12, 5, 14, 13)
+    cdt = cot.find_active(cots, now)[0]
+    assert cdt == datetime(2026, 12, 5, 20, 0), cdt
+    # Sau nửa đêm vẫn giữ COT vắt đêm của hôm qua
+    cots2 = [{"time": "23:59", "stop": "02:00"}, {"time": "20:00", "stop": "20:30"}]
+    assert cot.find_active(cots2, datetime(2026, 12, 6, 0, 30))[0] == datetime(2026, 12, 5, 23, 59)
+
+
 def test_classify():
     from omp.core.fetcher import classify
     gs = [{"id": "a", "name": "A", "flow_groups": ["f1", "f2"], "dyn_groups": ["d1"]},
