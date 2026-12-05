@@ -47,6 +47,10 @@ def parse_import(payload, current_cfg):
         raise ValueError("File thiếu nhóm Total.")
     if st.get("mode") not in (None, "OR", "AND"):
         raise ValueError("Điều kiện xanh phải là OR hoặc AND.")
+    if st.get("cot_stop_v") != 2:      # file xuất từ bản cũ: giờ ngừng báo kiểu cũ -> đổi sang kiểu mới
+        from .settings import migrate_cot_stops
+        migrate_cot_stops(groups)
+        st["cot_stop_v"] = 2
     new = copy.deepcopy(current_cfg)
     for k, v in st.items():
         if k not in LOCAL_KEYS and k in new:

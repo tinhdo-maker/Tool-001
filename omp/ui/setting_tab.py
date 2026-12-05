@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox, QFormLay
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
 from ..core import settings
+from ..core.assign import CHANNEL_NAMES
+from .multi_dropdown import MultiDropdown
 
 TIME_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
 
@@ -70,8 +72,8 @@ class SettingTab(QWidget):
         self.color_btn.clicked.connect(self._pick_color)
         self.thr_flow = QDoubleSpinBox(); self.thr_flow.setRange(0, 100000); self.thr_flow.setDecimals(1)
         self.thr_dyn = QDoubleSpinBox(); self.thr_dyn.setRange(0, 100000); self.thr_dyn.setDecimals(2)
-        self.channels = QLineEdit(); self.channels.setPlaceholderText("vd 50021, 50057")
-        self.channels.setToolTip("Assign: Preferred 3PL (channel_id) khi gán picker vào nhóm này — đặc thù từng kho")
+        self.channels = MultiDropdown("Chọn preferred 3PL", CHANNEL_NAMES)
+        self.channels.setToolTip("Assign: Preferred 3PL khi gán picker vào nhóm này. Được chọn trùng giữa nhiều nhóm.")
         top.addRow("Tên nhóm", self.name)
         top.addRow("Màu", self.color_btn)
         top.addRow("Ngưỡng xanh: Flow/Picker ≥", self.thr_flow)
@@ -90,7 +92,7 @@ class SettingTab(QWidget):
 
         self.cot_box = QWidget()
         cl = QVBoxLayout(self.cot_box); cl.setContentsMargins(0, 0, 0, 0)
-        cl.addWidget(QLabel("COT của nhóm — giờ ngừng báo là giờ tuyệt đối (nhỏ hơn giờ COT = ngày hôm sau)"))
+        cl.addWidget(QLabel("COT của nhóm — giờ ngừng báo nằm TRƯỚC giờ COT. Vd COT 23:59, ngừng 22:35: trước 22:35 báo COT 23:59 hôm nay, từ 22:35 báo COT 23:59 ngày mai (D+1). Nhãn \"trễ\" hiện trong 5 phút cuối trước giờ ngừng."))
         self.cot_tbl = QTableWidget(0, 2)
         self.cot_tbl.setHorizontalHeaderLabels(["Giờ COT (HH:MM[:SS])", "Ngừng báo lúc (HH:MM)"])
         self.cot_tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -151,7 +153,7 @@ class SettingTab(QWidget):
         self.name.setText(g["name"])
         self._set_color(g["color"])
         self.thr_flow.setValue(g["thr_flow"]); self.thr_dyn.setValue(g["thr_dyn"])
-        self.channels.setText(", ".join(g.get("channels", [])))
+        self.channels.set_selected(g.get("channels", []))
         is_total = g["kind"] == "total"
         self.lists_w.setVisible(not is_total); self.cot_box.setVisible(not is_total)
         self.channels.setEnabled(not is_total)
@@ -210,7 +212,7 @@ class SettingTab(QWidget):
             g["flow_groups"] = self._checked(self.flow_list)
             g["dyn_groups"] = self._checked(self.dyn_list)
             g["cots"] = sorted(cots, key=lambda c: c["time"].zfill(8))
-            g["channels"] = [x.strip() for x in self.channels.text().replace(";", ",").split(",") if x.strip()]
+            g["channels"] = self.channels.selected()
         g["name"] = self.name.text().strip() or g["name"]
         g["color"] = self._color
         g["thr_flow"], g["thr_dyn"] = self.thr_flow.value(), self.thr_dyn.value()

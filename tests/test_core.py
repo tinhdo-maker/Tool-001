@@ -4,30 +4,43 @@ from datetime import datetime
 from omp.core import cot, calc, settings
 from omp.core.fetcher import Cache, run_refresh
 
-NOW = datetime(2026, 12, 1, 14, 20)
+NOW = datetime(2026, 12, 1, 14, 0)
 TS = lambda h, m, s=0, d=1: int(datetime(2026, 12, d, h, m, s).timestamp())
 
 
 def test_active_cot():
     g = {c["id"]: c for c in settings.default_config()["groups"]}
-    # 14:20 -> SDD còn COT 14:45 (ngừng báo 15:15)
-    assert cot.find_active(g["sdd"]["cots"], NOW)[1]["time"] == "14:45"
-    # 15:30 -> SDD hết COT hôm nay, sang 10:15 ngày mai
-    r = cot.find_active(g["sdd"]["cots"], datetime(2026, 12, 1, 15, 30))
-    assert r[0] == datetime(2026, 12, 2, 10, 15)
-    # Giờ ngừng báo tính CÙNG NGÀY với COT (thường sớm hơn giờ COT). Dùng config tường minh, không phụ thuộc default.
-    normal = [{"time": "23:59:59", "stop": "21:35"}]
-    r = cot.find_active(normal, datetime(2026, 12, 2, 0, 10))     # 00:10 -> COT 23:59:59 của CHÍNH ngày 02, không lùi về 01
-    assert r[0] == datetime(2026, 12, 2, 23, 59, 59)
-    intra = [{"time": "20:00", "stop": "17:35"}, {"time": "23:50", "stop": "21:35"}]
-    assert cot.find_active(intra, datetime(2026, 12, 1, 21, 0))[1]["time"] == "23:50"   # 20:00 đã qua giờ ngừng báo (17:35)
+    at = lambda gid, d, h, m: cot.find_active(g[gid]["cots"], datetime(2026, 12, d, h, m))[0]
+    D = lambda d, h, m, s=0: datetime(2026, 12, d, h, m, s)
+    # SDD: 10:15 ngừng 09:20, 14:45 ngừng 14:20
+    assert at("sdd", 1, 14, 0) == D(1, 14, 45)
+    assert at("sdd", 1, 14, 25) == D(2, 10, 15)          # sau 14:20 -> COT 10:15 ngày mai
+    assert at("sdd", 2, 2, 53) == D(2, 10, 15)           # 2:53 -> COT 10:15 của hôm nay (không phải COT đã qua)
+    assert at("sdd", 2, 9, 25) == D(2, 14, 45)
+    # Normal 23:59 ngừng 22:35: sau 22:35 báo 23:59 D+1
+    assert at("normal", 1, 22, 0) == D(1, 23, 59, 59) and at("normal", 1, 22, 40) == D(2, 23, 59, 59)
+    # Intra: 3:00 ngừng 0:35; 6:00 ngừng 3:35; 20:00 ngừng 17:35; 23:50 ngừng 21:35
+    assert at("intra", 2, 0, 30) == D(2, 3, 0) and at("intra", 2, 0, 40) == D(2, 6, 0)
+    assert at("intra", 2, 2, 53) == D(2, 6, 0)           # 3:00 đã ngừng từ 0:35; 6:00 còn tới 3:35
+    assert at("intra", 2, 3, 40) == D(2, 20, 0) and at("intra", 2, 17, 40) == D(2, 23, 50)
+    assert at("intra", 2, 21, 40) == D(3, 3, 0)          # sau 21:35 -> COT 3:00 ngày mai
+    # COT đang báo luôn nằm ở tương lai (không bao giờ hiện COT đã qua giờ)
+    for h in range(24):
+        for m in (0, 30):
+            n = D(2, h, m)
+            for gid in ("sdd", "intra", "normal"):
+                assert cot.find_active(g[gid]["cots"], n)[0] > n
 
-    # nhãn "trễ": chỉ trong 5 phút cuối trước giờ ngừng báo (COT 14:45, ngừng báo 15:15)
-    cdt, stop = datetime(2026, 12, 1, 14, 45), datetime(2026, 12, 1, 15, 15)
+    # nhãn "trễ": chỉ 5 phút cuối trước giờ ngừng báo (COT 14:45 ngừng 14:20)
+    cdt, stop = D(1, 14, 45), D(1, 14, 20)
     late = lambda h, m: cot.is_late(cdt, stop, datetime(2026, 12, 1, h, m))
-    assert not late(14, 20) and not late(14, 50) and not late(15, 9)       # trước COT / đã qua COT nhưng chưa tới 5' cuối
-    assert late(15, 10) and late(15, 14)                                    # 5' cuối -> báo trễ
-    assert not late(15, 15)                                                 # hết giờ ngừng báo -> sang COT kế tiếp
+    assert not late(14, 0) and not late(14, 14)
+    assert late(14, 15) and late(14, 19)
+    assert not late(14, 20)                                 # hết giờ ngừng báo -> sang COT kế tiếp
+    # cấu hình cũ (ngừng sau COT 30') được đổi sang kiểu mới
+    old = [{"id": "sdd", "cots": [{"time": "10:15", "stop": "10:45"}, {"time": "07:00", "stop": "07:30"}]}]
+    settings.migrate_cot_stops(old)
+    assert [c["stop"] for c in old[0]["cots"]] == ["09:20", "06:35"]
 
 
 def test_calc():
@@ -112,20 +125,6 @@ def test_refresh():
     assert c["top"][0]["zone"] == "C1" and c["top"][0]["flow"] == 289
     assert any(t["zone"] == "A2" and t["dyn"] == 1 for t in c["top"])   # task COT 14:45 ở A2
     assert "intra" not in snap["cot"] or True
-
-
-def test_find_active_not_yesterday():
-    intra = [{"time": "03:00", "stop": "00:35"}, {"time": "06:00", "stop": "03:35"},
-             {"time": "20:00", "stop": "17:35"}, {"time": "23:50", "stop": "21:35"}]
-    sdd = [{"time": "10:15", "stop": "09:20"}, {"time": "14:45", "stop": "14:20"}]
-    at = lambda cots, h, m: cot.find_active(cots, datetime(2026, 12, 5, h, m))[0]
-    D, D1 = datetime(2026, 12, 5), datetime(2026, 12, 6)
-    hm = lambda base, h, m: base.replace(hour=h, minute=m)
-    assert at(intra, 14, 31) == hm(D, 20, 0) and at(intra, 14, 53) == hm(D, 20, 0)
-    assert at(intra, 2, 0) == hm(D, 6, 0) and at(intra, 0, 10) == hm(D, 3, 0)
-    assert at(intra, 18, 0) == hm(D, 23, 50) and at(intra, 22, 0) == hm(D1, 3, 0)
-    assert at(sdd, 14, 31) == hm(D1, 10, 15) and at(sdd, 14, 53) == hm(D1, 10, 15)
-    assert at(sdd, 8, 0) == hm(D, 10, 15) and at(sdd, 12, 0) == hm(D, 14, 45)
 
 
 def test_classify():

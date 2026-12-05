@@ -6,17 +6,23 @@ def parse_hms(s):
     return time(p[0], p[1], p[2] if len(p) > 2 else 0)
 
 
+def _lead(cot_t, stop_t):
+    """Giờ ngừng báo luôn nằm TRƯỚC giờ COT (cùng chu kỳ 24h): khoảng cách = (giờ COT - giờ ngừng) mod 24h."""
+    s = lambda t: t.hour * 3600 + t.minute * 60 + t.second
+    return timedelta(seconds=(s(cot_t) - s(stop_t)) % 86400)
+
+
 def find_active(cots, now):
-    """COT đang báo của 1 nhóm = COT SẮP TỚI gần nhất mà giờ ngừng báo của nó chưa tới.
-    Giờ ngừng báo tính cùng NGÀY với COT (thường sớm hơn giờ COT, vd COT 20:00 ngừng 17:35 cùng ngày).
-    Qua giờ ngừng báo thì COT đó coi như xong, chuyển sang COT kế tiếp (có thể là ngày D+1).
-    Trả (cot_dt, cot_dict, stop_dt) hoặc None."""
+    """COT đang báo của 1 nhóm. Mỗi COT lặp lại hằng ngày; mỗi lần COT có 1 giờ ngừng báo nằm trước nó
+    (vd COT 23:59 ngừng báo 22:35: trước 22:35 báo COT 23:59 hôm nay, từ 22:35 báo COT 23:59 ngày mai).
+    Lấy COT sớm nhất (theo giờ COT) mà giờ ngừng báo của nó chưa tới. Trả (cot_dt, cot_dict, stop_dt) hoặc None."""
     cands = []
     for c in cots:
-        t, st = parse_hms(c["time"]), parse_hms(c["stop"])
-        for d in (0, 1):                     # COT của D hoặc D+1; COT của D-1 chắc chắn đã qua giờ ngừng báo
-            day = (now + timedelta(days=d)).date()
-            cot_dt, stop_dt = datetime.combine(day, t), datetime.combine(day, st)
+        t = parse_hms(c["time"])
+        lead = _lead(t, parse_hms(c["stop"]))
+        for d in (-1, 0, 1, 2):
+            cot_dt = datetime.combine((now + timedelta(days=d)).date(), t)
+            stop_dt = cot_dt - lead
             if stop_dt > now:
                 cands.append((cot_dt, c, stop_dt))
     if not cands:
@@ -26,6 +32,6 @@ def find_active(cots, now):
 
 
 def is_late(cot_dt, stop_dt, now, lead_min=5):
-    """Nhãn "trễ" của COT đang báo: chỉ hiện trong `lead_min` phút cuối trước giờ ngừng báo (sau giờ COT).
-    Hết giờ ngừng báo thì find_active đã chuyển sang COT kế tiếp nên không còn nhãn."""
-    return now >= max(cot_dt, stop_dt - timedelta(minutes=lead_min)) and now < stop_dt
+    """Nhãn "trễ": chỉ hiện trong `lead_min` phút cuối trước giờ ngừng báo của COT đang báo.
+    Hết giờ ngừng báo thì find_active đã chuyển sang COT kế tiếp nên nhãn tự biến mất."""
+    return stop_dt - timedelta(minutes=lead_min) <= now < stop_dt

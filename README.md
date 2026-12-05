@@ -30,7 +30,7 @@ Tab Setting → Sync danh sách rule (tự chạy lần đầu) → mỗi nhóm 
 - Picker: người có hoạt động trong khung giờ tròn hiện tại; gán n zone → mỗi zone tính 1/n. **Picker tính vào nhóm gần nhất**: nhóm có >50% rule (Flow Pick + Dynamic Wave) của picker nằm trong config nhóm đó; Total = hợp các nhóm; không nhóm nào >50% thì bị bỏ + cảnh báo. Nút "Picker thừa rule" chỉ liệt kê rule THỪA so với config nhóm gần nhất; rule thiếu (kể cả picker cố ý gán Only Flow/Only Dynamic) bỏ qua hoàn toàn.
 - Zone có việc mà 0 picker → "No Picker": nền trắng, chữ đỏ, ghim đầu, không nằm trong 3 mức xanh/đỏ.
 - Bấm vào email trong bảng picker để copy.
-- COT: nhóm hiện COT sớm nhất chưa qua giờ ngừng báo (giờ ngừng báo tính cùng ngày với COT, thường sớm hơn giờ COT; qua giờ ngừng báo thì chuyển COT kế tiếp, có thể là D+1). Pending = `created_count` bảng COT backlog.
+- COT: nhóm hiện COT sớm nhất chưa qua giờ ngừng báo (giờ tuyệt đối; nhỏ hơn giờ COT = ngày hôm sau). Pending = `created_count` bảng COT backlog.
 
 ## Cần kiểm chứng trên WMS thật
 1. Cookie CSRF tên `csrftoken` (giả định như Assign Picker Pro). 2. `production_cut_off_time` = 00:00 ngày COT (theo request mẫu).
