@@ -114,14 +114,17 @@ def test_refresh():
 
 
 def test_find_active_not_yesterday():
-    # Normal: COT 23:59 báo tới 15:00 hôm sau -> lúc 14:13 KHÔNG được chọn COT 23:59 hôm qua
-    cots = [{"time": "20:00", "stop": "18:00"}, {"time": "23:59", "stop": "15:00"}]
-    now = datetime(2026, 12, 5, 14, 13)
-    cdt = cot.find_active(cots, now)[0]
-    assert cdt == datetime(2026, 12, 5, 20, 0), cdt
-    # Sau nửa đêm vẫn giữ COT vắt đêm của hôm qua
-    cots2 = [{"time": "23:59", "stop": "02:00"}, {"time": "20:00", "stop": "20:30"}]
-    assert cot.find_active(cots2, datetime(2026, 12, 6, 0, 30))[0] == datetime(2026, 12, 5, 23, 59)
+    intra = [{"time": "03:00", "stop": "00:35"}, {"time": "06:00", "stop": "03:35"},
+             {"time": "20:00", "stop": "17:35"}, {"time": "23:50", "stop": "21:35"}]
+    sdd = [{"time": "10:15", "stop": "09:20"}, {"time": "14:45", "stop": "14:20"}]
+    at = lambda cots, h, m: cot.find_active(cots, datetime(2026, 12, 5, h, m))[0]
+    D, D1 = datetime(2026, 12, 5), datetime(2026, 12, 6)
+    hm = lambda base, h, m: base.replace(hour=h, minute=m)
+    assert at(intra, 14, 31) == hm(D, 20, 0) and at(intra, 14, 53) == hm(D, 20, 0)
+    assert at(intra, 2, 0) == hm(D, 6, 0) and at(intra, 0, 10) == hm(D, 3, 0)
+    assert at(intra, 18, 0) == hm(D, 23, 50) and at(intra, 22, 0) == hm(D1, 3, 0)
+    assert at(sdd, 14, 31) == hm(D1, 10, 15) and at(sdd, 14, 53) == hm(D1, 10, 15)
+    assert at(sdd, 8, 0) == hm(D, 10, 15) and at(sdd, 12, 0) == hm(D, 14, 45)
 
 
 def test_classify():

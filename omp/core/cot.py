@@ -6,28 +6,17 @@ def parse_hms(s):
     return time(p[0], p[1], p[2] if len(p) > 2 else 0)
 
 
-CARRY_HOURS = 6   # COT của ngày hôm trước chỉ còn được báo tới tối đa 00:00 + CARRY_HOURS của hôm nay
-
-
-def find_active(cots, now, carry_hours=CARRY_HOURS):
-    """COT đang báo của 1 nhóm: COT sớm nhất có giờ ngừng báo (tuyệt đối) chưa tới.
-    Giờ ngừng báo nhỏ hơn giờ COT => hiểu là sang ngày hôm sau.
-    COT của ngày hôm trước (vắt qua nửa đêm) chỉ được giữ trong `carry_hours` giờ đầu ngày hôm nay;
-    quá mức đó coi là đã xong, nếu không nó sẽ chặn COT hôm nay (đọc backlog sai ngày).
+def find_active(cots, now):
+    """COT đang báo của 1 nhóm = COT SẮP TỚI gần nhất mà giờ ngừng báo của nó chưa tới.
+    Giờ ngừng báo tính cùng NGÀY với COT (thường sớm hơn giờ COT, vd COT 20:00 ngừng 17:35 cùng ngày).
+    Qua giờ ngừng báo thì COT đó coi như xong, chuyển sang COT kế tiếp (có thể là ngày D+1).
     Trả (cot_dt, cot_dict, stop_dt) hoặc None."""
-    today0 = datetime.combine(now.date(), time(0, 0))
-    carry_until = today0 + timedelta(hours=carry_hours)
     cands = []
     for c in cots:
         t, st = parse_hms(c["time"]), parse_hms(c["stop"])
-        for d in (-1, 0, 1):
+        for d in (0, 1):                     # COT của D hoặc D+1; COT của D-1 chắc chắn đã qua giờ ngừng báo
             day = (now + timedelta(days=d)).date()
-            cot_dt = datetime.combine(day, t)
-            stop_dt = datetime.combine(day, st)
-            if stop_dt < cot_dt:
-                stop_dt += timedelta(days=1)
-            if cot_dt < today0 and (stop_dt > carry_until or now >= carry_until):
-                continue
+            cot_dt, stop_dt = datetime.combine(day, t), datetime.combine(day, st)
             if stop_dt > now:
                 cands.append((cot_dt, c, stop_dt))
     if not cands:
