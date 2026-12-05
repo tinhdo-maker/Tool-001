@@ -4,8 +4,8 @@ from PySide6.QtCore import QThread, QTimer, Signal, Qt
 import json
 from datetime import datetime
 
-from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QLabel, QMainWindow, QMessageBox, QTabWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QFrame, QLabel, QMainWindow, QMessageBox,
+                               QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import updater
 from ..core import api, assign, settings, settings_io
@@ -35,11 +35,22 @@ class Job(QThread):
             self.failed.emit(f"{type(e).__name__}: {e}")
 
 
+def _page(w):
+    """Bọc 1 tab trong khung cuộn: nội dung tab (chữ dài, bảng rộng...) không được ép cửa sổ đổi kích thước;
+    cửa sổ nhỏ hơn nội dung thì hiện thanh cuộn thay vì tự nới/co."""
+    sa = QScrollArea()
+    sa.setWidgetResizable(True)
+    sa.setFrameShape(QFrame.NoFrame)
+    sa.setWidget(w)
+    return sa
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} v{CURRENT_VERSION}")
         self.resize(1280, 780)
+        self.setMinimumSize(900, 560)      # khung cố định: chỉ người dùng tự kéo; app không tự đổi kích thước/vị trí
         self.whs, self.snap, self.job, self.sync_job = None, None, None, None
         self.cfg = settings.load(None)
         self.cache = Cache()
@@ -51,10 +62,10 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.picker = PickerTab()
         self.setting = SettingTab()
-        self.tabs.addTab(self.picker, "Picker Manager")
         self.cot = CotTab(self)
-        self.tabs.addTab(self.cot, "⚡ COT (Intra)")
-        self.tabs.addTab(self.setting, "Setting")
+        self.tabs.addTab(_page(self.picker), "Picker Manager")
+        self.tabs.addTab(_page(self.cot), "⚡ COT (Intra)")
+        self.tabs.addTab(_page(self.setting), "Setting")
         self.setCentralWidget(self.tabs)
 
         # Panel Assign (ẩn/hiện bên phải) — phần duy nhất ghi lên WMS
@@ -79,18 +90,11 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(4000, lambda: updater.check(self))
 
     def toggle_assign(self):
-        """Ẩn/hiện panel Assign. Khi hiện: cho panel đủ rộng, và nếu cửa sổ quá hẹp thì nới cửa sổ
-        (hoặc nới vừa đủ trong màn hình) để panel không bị đẩy ra ngoài mép phải."""
+        """Ẩn/hiện panel Assign. KHÔNG đổi kích thước/vị trí cửa sổ: panel lấy chỗ từ vùng tab bên trái."""
         if self.dock.isVisible():
             return self.dock.hide()
         self.dock.show()
-        want = max(400, min(520, self.width() // 3))
-        need = self.tabs.minimumSizeHint().width() + want + 24
-        if not (self.isMaximized() or self.isFullScreen()) and self.width() < need:
-            scr = (self.screen() or QApplication.primaryScreen()).availableGeometry()
-            self.resize(min(need, scr.width()), self.height())
-            self.move(max(scr.left(), min(self.x(), scr.right() - self.width())), self.y())
-        self.resizeDocks([self.dock], [want], Qt.Horizontal)
+        self.resizeDocks([self.dock], [max(380, min(520, self.width() * 2 // 5))], Qt.Horizontal)
 
     # ---------- cấu hình ----------
     def apply_cfg(self):

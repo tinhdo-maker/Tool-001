@@ -101,6 +101,7 @@ class CotTab(QWidget):
         self.cot_btns, self.cot_id = [], None
         lay.addLayout(self.cot_row)
         self.range_lbl = QLabel()
+        self.range_lbl.setWordWrap(True)
         lay.addWidget(self.range_lbl)
 
         kpi = QHBoxLayout()
@@ -148,6 +149,7 @@ class CotTab(QWidget):
             self.table.setColumnWidth(i, w)
         lay.addWidget(self.table, 1)
         self.status = QLabel("Chọn COT và bấm Tải dữ liệu.")
+        self.status.setWordWrap(True)          # thông báo lỗi dài không được làm giãn cửa sổ
         lay.addWidget(self.status)
 
         self.carrier.currentIndexChanged.connect(self.fill_cots)
