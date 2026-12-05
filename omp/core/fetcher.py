@@ -147,7 +147,7 @@ def run_refresh(session, whs, cfg, cache, progress, now=None, save_ops=None):
             continue
         cdt, c, stop = active[g["id"]]
         row = backlog.get(cdt.date(), {}).get(cdt.strftime("%H:%M"))
-        info = {"time": c["time"], "dt": cdt.isoformat(), "late": cotmod.is_late(cdt, stop, now),
+        info = {"time": c["time"], "dt": cdt.isoformat(), "day": (cdt.date() - now.date()).days, "late": cotmod.is_late(cdt, stop, now),
                 "pending": int(row.get("created_count") or 0) + int(row.get("pending_pick_count") or 0) if row else 0,   # created + pending pick
                 "completion": row.get("completion") if row else None, "top": []}
         cflow = {}

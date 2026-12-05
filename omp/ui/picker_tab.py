@@ -247,7 +247,12 @@ class PickerTab(QWidget):
         if not info:
             return ""
         late = " (trễ)" if info["late"] else ""
-        return f"COT: {info['time'][:5]}{late} pending {info['pending']} Orders"
+        return f"COT: {info['time'][:5]} {PickerTab._day_tag(info)}{late} pending {info['pending']} Orders"
+
+    @staticmethod
+    def _day_tag(info):
+        d = info.get("day", 0)
+        return "D" if d == 0 else f"D{d:+d}"
 
     def render(self):
         if not self.cfg:
@@ -269,9 +274,9 @@ class PickerTab(QWidget):
         info = self.snap["cot"].get(g["id"])
         if info and info["top"]:
             tops = " · ".join(f"{t['zone']} ({t['flow']}đ/{t['dyn']}t)" for t in info["top"])
-            self.cot_line.setText(f"<b>COT {info['time'][:5]} pending tại zone — Top {len(info['top'])}:</b> {tops}")
+            self.cot_line.setText(f"<b>COT {info['time'][:5]} {self._day_tag(info)} pending tại zone — Top {len(info['top'])}:</b> {tops}")
         else:
-            self.cot_line.setText(f"<b>COT {info['time'][:5]}:</b> chưa có đơn pending theo zone" if info else "")
+            self.cot_line.setText(f"<b>COT {info['time'][:5]} {self._day_tag(info)}:</b> chưa có đơn pending theo zone" if info else "")
         flow, dyn = self._group_inputs(g)
         pk = self.snap["pickers"].get("total" if g["kind"] == "total" else g["id"], {})
         zones = compute_zones(flow, dyn, pk, g["thr_flow"], g["thr_dyn"],
