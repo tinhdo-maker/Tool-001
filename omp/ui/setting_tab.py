@@ -87,20 +87,9 @@ class SettingTab(QWidget):
         left.addWidget(gl)
         left.addStretch(1)
 
-        b_sync = QPushButton("Sync danh sách rule từ WMS")
-        b_sync.clicked.connect(self.sync_requested.emit)
-        b_exp, b_imp = QPushButton("Export cài đặt"), QPushButton("Import cài đặt")
-        b_exp.setToolTip("Xuất toàn bộ cài đặt (nhóm, rule, COT, ngưỡng...) ra file .json để gửi máy khác")
-        b_imp.setToolTip("Nạp file cài đặt từ máy khác — ghi đè cài đặt hiện tại của kho này")
-        b_exp.clicked.connect(self.export_requested.emit)
-        b_imp.clicked.connect(self.import_requested.emit)
         b_save = QPushButton("Lưu && áp dụng")
         b_save.setObjectName("primary")
         b_save.clicked.connect(self._save)
-        left.addWidget(b_sync)
-        hb = QHBoxLayout()
-        hb.addWidget(b_exp); hb.addWidget(b_imp)
-        left.addLayout(hb)
         left.addWidget(b_save)
 
         # ---- cột phải (giãn theo cửa sổ): sửa nhóm ----
@@ -109,29 +98,40 @@ class SettingTab(QWidget):
         self.box = QGroupBox("Nhóm đang chọn")
         bl = QVBoxLayout(self.box)
         top = QGridLayout()
-        self.name = QLineEdit(); self.name.setMaximumWidth(260)
+        top.setHorizontalSpacing(10)
+        self.name = QLineEdit()
         self.color_btn = QPushButton("Chọn màu"); self.color_btn.setFixedWidth(110)
         self.color_btn.clicked.connect(self._pick_color)
         self.thr_flow = QDoubleSpinBox(); self.thr_flow.setRange(0, 100000); self.thr_flow.setDecimals(1)
         self.thr_dyn = QDoubleSpinBox(); self.thr_dyn.setRange(0, 100000); self.thr_dyn.setDecimals(2)
-        self.thr_flow.setMaximumWidth(110); self.thr_dyn.setMaximumWidth(110)
         self.channels = MultiDropdown("Chọn preferred 3PL", CHANNEL_NAMES)
-        self.channels.setMaximumWidth(360)
         self.channels.setToolTip("Assign: Preferred 3PL khi gán picker vào nhóm này. Được chọn trùng giữa nhiều nhóm.")
+        # Sync: 1 dòng chữ in đậm, bấm được, nằm tận cùng bên phải
+        self.b_sync = QPushButton("Sync danh sách rule từ WMS")
+        self.b_sync.setFlat(True)
+        self.b_sync.setCursor(Qt.PointingHandCursor)
+        self.b_sync.setToolTip("Lấy lại danh sách rule / zone từ WMS")
+        self.b_sync.setStyleSheet("QPushButton{background:transparent;border:none;padding:2px 4px;"
+                                  "font-weight:bold;text-decoration:underline;}")
+        self.b_sync.clicked.connect(self.sync_requested.emit)
         top.addWidget(QLabel("Tên nhóm"), 0, 0); top.addWidget(self.name, 0, 1)
         top.addWidget(QLabel("Màu"), 0, 2); top.addWidget(self.color_btn, 0, 3)
+        top.addWidget(self.b_sync, 0, 4, Qt.AlignRight)
         top.addWidget(QLabel("Xanh khi Flow/Picker ≥"), 1, 0); top.addWidget(self.thr_flow, 1, 1)
-        top.addWidget(QLabel("Dyn/Picker ≥"), 1, 2); top.addWidget(self.thr_dyn, 1, 3)
-        top.addWidget(QLabel("Preferred 3PL"), 2, 0); top.addWidget(self.channels, 2, 1, 1, 3)
-        top.setColumnStretch(4, 1)
+        top.addWidget(QLabel("Dyn/Picker ≥"), 1, 2); top.addWidget(self.thr_dyn, 1, 3, 1, 2)
+        top.addWidget(QLabel("Preferred 3PL"), 2, 0); top.addWidget(self.channels, 2, 1, 1, 4)
+        top.setColumnStretch(1, 1)
+        top.setColumnStretch(3, 1)
         bl.addLayout(top)
 
         lists = QHBoxLayout()
         self.flow_list, self.dyn_list = QListWidget(), QListWidget()
         for title, lw in (("Flow Pick Order Group", self.flow_list), ("Dynamic Wave Order Group", self.dyn_list)):
+            lw.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            lw.setTextElideMode(Qt.ElideRight)
             col = QVBoxLayout(); col.addWidget(QLabel(title)); col.addWidget(lw); lists.addLayout(col, 1)
         self.lists_w = QWidget(); self.lists_w.setLayout(lists)
-        bl.addWidget(self.lists_w, 3)
+        bl.addWidget(self.lists_w)
 
         self.cot_box = QWidget()
         cl = QVBoxLayout(self.cot_box); cl.setContentsMargins(0, 0, 0, 0)
@@ -145,14 +145,24 @@ class SettingTab(QWidget):
         self.cot_tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.cot_tbl.setMaximumHeight(170)
         cl.addWidget(self.cot_tbl)
-        hb = QHBoxLayout()
-        b1, b2 = QPushButton("Thêm COT"), QPushButton("Xóa COT")
-        b1.clicked.connect(lambda: self._cot_row("", ""))
-        b2.clicked.connect(lambda: self.cot_tbl.removeRow(self.cot_tbl.currentRow()))
-        hb.addWidget(b1); hb.addWidget(b2); hb.addStretch()
-        cl.addLayout(hb)
-        bl.addWidget(self.cot_box, 2)
+        bl.addWidget(self.cot_box)
+        bl.addStretch(1)
         right.addWidget(self.box, 1)
+
+        # hàng nút dưới cùng: Thêm/Xóa COT bên trái — Export/Import tận cùng bên phải
+        foot = QHBoxLayout()
+        self.b_cot_add, self.b_cot_del = QPushButton("Thêm COT"), QPushButton("Xóa COT")
+        self.b_cot_add.clicked.connect(lambda: self._cot_row("", ""))
+        self.b_cot_del.clicked.connect(lambda: self.cot_tbl.removeRow(self.cot_tbl.currentRow()))
+        b_exp, b_imp = QPushButton("Export cài đặt"), QPushButton("Import cài đặt")
+        b_exp.setToolTip("Xuất toàn bộ cài đặt (nhóm, rule, COT, ngưỡng...) ra file .json để gửi máy khác")
+        b_imp.setToolTip("Nạp file cài đặt từ máy khác — ghi đè cài đặt hiện tại của kho này")
+        b_exp.clicked.connect(self.export_requested.emit)
+        b_imp.clicked.connect(self.import_requested.emit)
+        foot.addWidget(self.b_cot_add); foot.addWidget(self.b_cot_del)
+        foot.addStretch()
+        foot.addWidget(b_exp); foot.addWidget(b_imp)
+        right.addLayout(foot)
 
     # ---------- nạp / ghi ----------
     def set_config(self, cfg):
@@ -195,6 +205,7 @@ class SettingTab(QWidget):
         is_total = g["kind"] == "total"
         self.lists_w.setVisible(not is_total); self.cot_box.setVisible(not is_total)
         self.channels.setEnabled(not is_total)
+        self.b_cot_add.setVisible(not is_total); self.b_cot_del.setVisible(not is_total)
         self._fill_list(self.flow_list, "flow", "flow_groups", g)
         self._fill_list(self.dyn_list, "dyn", "dyn_groups", g)
         self.cot_tbl.setRowCount(0)
@@ -215,7 +226,16 @@ class SettingTab(QWidget):
             if gid in owner:
                 it.setFlags(it.flags() & ~Qt.ItemIsEnabled)
             it.setCheckState(Qt.Checked if gid in g[field] else Qt.Unchecked)
+            it.setToolTip(nm)
             lw.addItem(it)
+        self._fit_rows(lw, 5)
+
+    @staticmethod
+    def _fit_rows(lw, n):
+        """Khung danh sách cao đúng n dòng (còn lại cuộn dọc)."""
+        rh = lw.sizeHintForRow(0) if lw.count() else 0
+        rh = rh if rh > 0 else 30
+        lw.setFixedHeight(n * rh + 2 * lw.frameWidth() + 8)
 
     def _cot_row(self, t, s):
         r = self.cot_tbl.rowCount()

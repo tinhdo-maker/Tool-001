@@ -4,8 +4,8 @@ from PySide6.QtCore import QThread, QTimer, Signal, Qt
 import json
 from datetime import datetime
 
-from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QFrame, QLabel, QMainWindow, QMessageBox,
-                               QScrollArea, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
+                               QMessageBox, QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import updater
 from ..core import api, assign, settings, settings_io
@@ -73,8 +73,24 @@ class MainWindow(QMainWindow):
         self.dock = QDockWidget("Assign (ghi lên WMS)", self)
         self.dock.setWidget(self.assign)
         self.dock.setFeatures(QDockWidget.NoDockWidgetFeatures)
+        # thanh tiêu đề tự dựng: có nút ">>" để thu panel vào bên phải (không cần bấm lại nút Assign)
+        bar = QWidget()
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(8, 4, 4, 4)
+        title = QLabel("Assign (ghi lên WMS)")
+        title.setStyleSheet("font-weight:bold;")
+        b_fold = QPushButton(">>")
+        b_fold.setFixedWidth(40)
+        b_fold.setCursor(Qt.PointingHandCursor)
+        b_fold.setToolTip("Thu panel Assign vào bên phải")
+        b_fold.clicked.connect(lambda: self.set_assign(False))
+        bl.addWidget(title, 1)
+        bl.addWidget(b_fold)
+        self.dock.setTitleBarWidget(bar)
         self.addDockWidget(Qt.RightDockWidgetArea, self.dock)
         self.dock.hide()
+        self._assign_open = False           # người dùng muốn mở panel hay không (panel chỉ hiện ở tab Picker Manager)
+        self.tabs.currentChanged.connect(lambda _i: self._sync_dock())
 
         self.picker.refresh_requested.connect(self.refresh)
         self.picker.toggle_assign.connect(self.toggle_assign)
@@ -91,8 +107,20 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(4000, lambda: updater.check(self))
 
     def toggle_assign(self):
-        """Ẩn/hiện panel Assign. KHÔNG đổi kích thước/vị trí cửa sổ: panel lấy chỗ từ vùng tab bên trái."""
-        if self.dock.isVisible():
+        """Nút "Assign" ở tab Picker Manager: mở/thu panel."""
+        self.set_assign(not self._assign_open)
+
+    def set_assign(self, on):
+        self._assign_open = on
+        self._sync_dock()
+
+    def _sync_dock(self):
+        """Panel Assign chỉ hiện ở tab Picker Manager (tab 0); sang COT / Setting thì ẩn, quay lại thì hiện lại nếu đang mở.
+        KHÔNG đổi kích thước/vị trí cửa sổ: panel lấy chỗ từ vùng tab bên trái."""
+        show = self._assign_open and self.tabs.currentIndex() == 0
+        if show == self.dock.isVisible():
+            return
+        if not show:
             return self.dock.hide()
         self.dock.show()
         self.resizeDocks([self.dock], [max(380, min(520, self.width() * 2 // 5))], Qt.Horizontal)
