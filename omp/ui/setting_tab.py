@@ -3,7 +3,7 @@ import re
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
@@ -28,9 +28,12 @@ class SettingTab(QWidget):
         self.cfg, self.cur = settings.default_config(), None
         root = QHBoxLayout(self)
 
-        # ---- cột trái: chung + danh sách nhóm ----
-        left = QVBoxLayout()
-        root.addLayout(left, 1)
+        # ---- cột trái (hẹp, cố định): chung + danh sách nhóm + nút thao tác ----
+        self.left_w = QWidget()
+        self.left_w.setFixedWidth(340)
+        left = QVBoxLayout(self.left_w)
+        left.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(self.left_w)
         gb = QGroupBox("Chung")
         f = QFormLayout(gb)
         self.factor = QSpinBox(); self.factor.setRange(1, 1000)
@@ -49,15 +52,18 @@ class SettingTab(QWidget):
         f.addRow("Cache picker skill", self.ttl)
         f.addRow("Giao diện", self.theme)
         cr_ = QHBoxLayout()
+        cr_.setSpacing(4)
         for name, hexv in PRESETS:
             b = QPushButton()
-            b.setFixedSize(26, 26)
+            b.setFixedSize(22, 22)
             b.setToolTip(name)
-            b.setStyleSheet(f"QPushButton{{background:{hexv};border:2px solid #FFFFFF;border-radius:13px;padding:0;}}"
+            b.setStyleSheet(f"QPushButton{{background:{hexv};border:2px solid #FFFFFF;border-radius:11px;padding:0;}}"
                             f"QPushButton:hover{{border:2px solid #888;}}")
             b.clicked.connect(lambda _=False, h=hexv: self._set_theme_color(h))
             cr_.addWidget(b)
-        b_other = QPushButton("Màu khác…")
+        b_other = QPushButton("…")
+        b_other.setFixedSize(26, 22)
+        b_other.setToolTip("Màu khác")
         b_other.clicked.connect(self._pick_theme_color)
         cr_.addWidget(b_other)
         cr_.addStretch()
@@ -69,6 +75,7 @@ class SettingTab(QWidget):
         gl = QGroupBox("Nhóm")
         v = QVBoxLayout(gl)
         self.glist = QListWidget()
+        self.glist.setMaximumHeight(150)
         self.glist.currentRowChanged.connect(self._on_row)
         v.addWidget(self.glist)
         h = QHBoxLayout()
@@ -77,54 +84,9 @@ class SettingTab(QWidget):
         b_del.clicked.connect(self._del_group)
         h.addWidget(b_add); h.addWidget(b_del)
         v.addLayout(h)
-        left.addWidget(gl, 1)
+        left.addWidget(gl)
+        left.addStretch(1)
 
-        # ---- cột phải: sửa nhóm ----
-        right = QVBoxLayout()
-        root.addLayout(right, 3)
-        self.box = QGroupBox("Nhóm đang chọn")
-        bl = QVBoxLayout(self.box)
-        top = QFormLayout()
-        self.name = QLineEdit()
-        self.color_btn = QPushButton("Chọn màu")
-        self.color_btn.clicked.connect(self._pick_color)
-        self.thr_flow = QDoubleSpinBox(); self.thr_flow.setRange(0, 100000); self.thr_flow.setDecimals(1)
-        self.thr_dyn = QDoubleSpinBox(); self.thr_dyn.setRange(0, 100000); self.thr_dyn.setDecimals(2)
-        self.channels = MultiDropdown("Chọn preferred 3PL", CHANNEL_NAMES)
-        self.channels.setToolTip("Assign: Preferred 3PL khi gán picker vào nhóm này. Được chọn trùng giữa nhiều nhóm.")
-        top.addRow("Tên nhóm", self.name)
-        top.addRow("Màu", self.color_btn)
-        top.addRow("Ngưỡng xanh: Flow/Picker ≥", self.thr_flow)
-        top.addRow("Ngưỡng xanh: Dyn/Picker ≥", self.thr_dyn)
-        self.ch_row = top.rowCount()
-        top.addRow("Preferred 3PL (Assign)", self.channels)
-        self.top = top
-        bl.addLayout(top)
-
-        lists = QHBoxLayout()
-        self.flow_list, self.dyn_list = QListWidget(), QListWidget()
-        for title, lw in (("Flow Pick Order Group", self.flow_list), ("Dynamic Wave Order Group", self.dyn_list)):
-            col = QVBoxLayout(); col.addWidget(QLabel(title)); col.addWidget(lw); lists.addLayout(col)
-        self.lists_w = QWidget(); self.lists_w.setLayout(lists)
-        bl.addWidget(self.lists_w, 1)
-
-        self.cot_box = QWidget()
-        cl = QVBoxLayout(self.cot_box); cl.setContentsMargins(0, 0, 0, 0)
-        cl.addWidget(QLabel("COT của nhóm — giờ ngừng báo nằm TRƯỚC giờ COT. Vd COT 23:59, ngừng 22:35: trước 22:35 báo COT 23:59 hôm nay, từ 22:35 báo COT 23:59 ngày mai (D+1). Nhãn \"trễ\" hiện trong 5 phút cuối trước giờ ngừng."))
-        self.cot_tbl = QTableWidget(0, 2)
-        self.cot_tbl.setHorizontalHeaderLabels(["Giờ COT (HH:MM[:SS])", "Ngừng báo lúc (HH:MM)"])
-        self.cot_tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        cl.addWidget(self.cot_tbl)
-        hb = QHBoxLayout()
-        b1, b2 = QPushButton("Thêm COT"), QPushButton("Xóa COT")
-        b1.clicked.connect(lambda: self._cot_row("", ""))
-        b2.clicked.connect(lambda: self.cot_tbl.removeRow(self.cot_tbl.currentRow()))
-        hb.addWidget(b1); hb.addWidget(b2); hb.addStretch()
-        cl.addLayout(hb)
-        bl.addWidget(self.cot_box, 1)
-        right.addWidget(self.box, 1)
-
-        hb = QHBoxLayout()
         b_sync = QPushButton("Sync danh sách rule từ WMS")
         b_sync.clicked.connect(self.sync_requested.emit)
         b_exp, b_imp = QPushButton("Export cài đặt"), QPushButton("Import cài đặt")
@@ -133,9 +95,64 @@ class SettingTab(QWidget):
         b_exp.clicked.connect(self.export_requested.emit)
         b_imp.clicked.connect(self.import_requested.emit)
         b_save = QPushButton("Lưu && áp dụng")
+        b_save.setObjectName("primary")
         b_save.clicked.connect(self._save)
-        hb.addWidget(b_sync); hb.addWidget(b_exp); hb.addWidget(b_imp); hb.addStretch(); hb.addWidget(b_save)
-        right.addLayout(hb)
+        left.addWidget(b_sync)
+        hb = QHBoxLayout()
+        hb.addWidget(b_exp); hb.addWidget(b_imp)
+        left.addLayout(hb)
+        left.addWidget(b_save)
+
+        # ---- cột phải (giãn theo cửa sổ): sửa nhóm ----
+        right = QVBoxLayout()
+        root.addLayout(right, 1)
+        self.box = QGroupBox("Nhóm đang chọn")
+        bl = QVBoxLayout(self.box)
+        top = QGridLayout()
+        self.name = QLineEdit(); self.name.setMaximumWidth(260)
+        self.color_btn = QPushButton("Chọn màu"); self.color_btn.setFixedWidth(110)
+        self.color_btn.clicked.connect(self._pick_color)
+        self.thr_flow = QDoubleSpinBox(); self.thr_flow.setRange(0, 100000); self.thr_flow.setDecimals(1)
+        self.thr_dyn = QDoubleSpinBox(); self.thr_dyn.setRange(0, 100000); self.thr_dyn.setDecimals(2)
+        self.thr_flow.setMaximumWidth(110); self.thr_dyn.setMaximumWidth(110)
+        self.channels = MultiDropdown("Chọn preferred 3PL", CHANNEL_NAMES)
+        self.channels.setMaximumWidth(360)
+        self.channels.setToolTip("Assign: Preferred 3PL khi gán picker vào nhóm này. Được chọn trùng giữa nhiều nhóm.")
+        top.addWidget(QLabel("Tên nhóm"), 0, 0); top.addWidget(self.name, 0, 1)
+        top.addWidget(QLabel("Màu"), 0, 2); top.addWidget(self.color_btn, 0, 3)
+        top.addWidget(QLabel("Xanh khi Flow/Picker ≥"), 1, 0); top.addWidget(self.thr_flow, 1, 1)
+        top.addWidget(QLabel("Dyn/Picker ≥"), 1, 2); top.addWidget(self.thr_dyn, 1, 3)
+        top.addWidget(QLabel("Preferred 3PL"), 2, 0); top.addWidget(self.channels, 2, 1, 1, 3)
+        top.setColumnStretch(4, 1)
+        bl.addLayout(top)
+
+        lists = QHBoxLayout()
+        self.flow_list, self.dyn_list = QListWidget(), QListWidget()
+        for title, lw in (("Flow Pick Order Group", self.flow_list), ("Dynamic Wave Order Group", self.dyn_list)):
+            col = QVBoxLayout(); col.addWidget(QLabel(title)); col.addWidget(lw); lists.addLayout(col, 1)
+        self.lists_w = QWidget(); self.lists_w.setLayout(lists)
+        bl.addWidget(self.lists_w, 3)
+
+        self.cot_box = QWidget()
+        cl = QVBoxLayout(self.cot_box); cl.setContentsMargins(0, 0, 0, 0)
+        hint = QLabel("Giờ ngừng báo nằm TRƯỚC giờ COT. VD COT 23:59, ngừng 22:35: sau 22:35 báo COT 23:59 ngày mai (D+1). "
+                      "Chữ \"trễ\" hiện trong 5 phút cuối trước giờ ngừng.")
+        hint.setWordWrap(True)
+        hint.setMinimumWidth(0)
+        cl.addWidget(hint)
+        self.cot_tbl = QTableWidget(0, 2)
+        self.cot_tbl.setHorizontalHeaderLabels(["Giờ COT (HH:MM[:SS])", "Ngừng báo lúc (HH:MM)"])
+        self.cot_tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.cot_tbl.setMaximumHeight(170)
+        cl.addWidget(self.cot_tbl)
+        hb = QHBoxLayout()
+        b1, b2 = QPushButton("Thêm COT"), QPushButton("Xóa COT")
+        b1.clicked.connect(lambda: self._cot_row("", ""))
+        b2.clicked.connect(lambda: self.cot_tbl.removeRow(self.cot_tbl.currentRow()))
+        hb.addWidget(b1); hb.addWidget(b2); hb.addStretch()
+        cl.addLayout(hb)
+        bl.addWidget(self.cot_box, 2)
+        right.addWidget(self.box, 1)
 
     # ---------- nạp / ghi ----------
     def set_config(self, cfg):
