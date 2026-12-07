@@ -1,2 +1,2 @@
-CURRENT_VERSION = "1.1.9"
+CURRENT_VERSION = "1.2.0"
 APP_NAME = "Outbound Master Picking"
