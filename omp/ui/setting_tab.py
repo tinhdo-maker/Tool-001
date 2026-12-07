@@ -33,9 +33,11 @@ class SettingTab(QWidget):
         self.left_w.setFixedWidth(340)
         left = QVBoxLayout(self.left_w)
         left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(6)
         root.addWidget(self.left_w)
         gb = QGroupBox("Chung")
         f = QFormLayout(gb)
+        f.setVerticalSpacing(4)
         self.factor = QSpinBox(); self.factor.setRange(1, 1000)
         self.mode = QComboBox(); self.mode.addItems(["OR", "AND"])
         self.mode.setToolTip("OR: xanh khi đạt 1 trong 2 ngưỡng. AND: phải đạt cả 2.")
@@ -75,9 +77,9 @@ class SettingTab(QWidget):
         gl = QGroupBox("Nhóm")
         v = QVBoxLayout(gl)
         self.glist = QListWidget()
-        self.glist.setMaximumHeight(150)
         self.glist.currentRowChanged.connect(self._on_row)
         v.addWidget(self.glist)
+        v.setSpacing(4)
         h = QHBoxLayout()
         b_add, b_del = QPushButton("Thêm nhóm"), QPushButton("Xóa nhóm")
         b_add.clicked.connect(self._add_group)
@@ -143,7 +145,7 @@ class SettingTab(QWidget):
         self.cot_tbl = QTableWidget(0, 2)
         self.cot_tbl.setHorizontalHeaderLabels(["Giờ COT (HH:MM[:SS])", "Ngừng báo lúc (HH:MM)"])
         self.cot_tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.cot_tbl.setMaximumHeight(170)
+        self.cot_tbl.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         cl.addWidget(self.cot_tbl)
         bl.addWidget(self.cot_box)
         bl.addStretch(1)
@@ -153,7 +155,7 @@ class SettingTab(QWidget):
         foot = QHBoxLayout()
         self.b_cot_add, self.b_cot_del = QPushButton("Thêm COT"), QPushButton("Xóa COT")
         self.b_cot_add.clicked.connect(lambda: self._cot_row("", ""))
-        self.b_cot_del.clicked.connect(lambda: self.cot_tbl.removeRow(self.cot_tbl.currentRow()))
+        self.b_cot_del.clicked.connect(self._cot_remove)
         b_exp, b_imp = QPushButton("Export cài đặt"), QPushButton("Import cài đặt")
         b_exp.setToolTip("Xuất toàn bộ cài đặt (nhóm, rule, COT, ngưỡng...) ra file .json để gửi máy khác")
         b_imp.setToolTip("Nạp file cài đặt từ máy khác — ghi đè cài đặt hiện tại của kho này")
@@ -183,8 +185,15 @@ class SettingTab(QWidget):
         for g in self.cfg["groups"]:
             self.glist.addItem(g["name"])
         self.glist.blockSignals(False)
+        self._fit_glist()
         self.glist.setCurrentRow(0)
         self._load_group(0)
+
+    def _fit_glist(self):
+        n = min(max(self.glist.count(), 3), 5)
+        rh = self.glist.sizeHintForRow(0) if self.glist.count() else 0
+        rh = rh if rh > 0 else 30
+        self.glist.setFixedHeight(n * rh + 2 * self.glist.frameWidth() + 6)
 
     def _on_row(self, row):
         if self.cur is not None and not self._commit():
@@ -242,6 +251,19 @@ class SettingTab(QWidget):
         self.cot_tbl.insertRow(r)
         self.cot_tbl.setItem(r, 0, QTableWidgetItem(t))
         self.cot_tbl.setItem(r, 1, QTableWidgetItem(s))
+        self._fit_cot()
+
+    def _cot_remove(self):
+        self.cot_tbl.removeRow(self.cot_tbl.currentRow())
+        self._fit_cot()
+
+    def _fit_cot(self):
+        """Bảng COT cao vừa đủ số dòng (tối thiểu 2, tối đa 5 dòng — hơn thì cuộn) để không chừa khoảng trống."""
+        t = self.cot_tbl
+        n = min(max(t.rowCount(), 2), 5)
+        rh = t.verticalHeader().defaultSectionSize()
+        hh = max(t.horizontalHeader().sizeHint().height(), 28)
+        t.setFixedHeight(hh + n * rh + 2 * t.frameWidth() + 6)
 
     def _set_color(self, c):
         self._color = c
@@ -284,6 +306,7 @@ class SettingTab(QWidget):
         g = settings._group(f"g{n}_{id(object()) % 9999}", f"Nhóm {n}", "#16A085", [])
         self.cfg["groups"].append(g)
         self.glist.addItem(g["name"])
+        self._fit_glist()
         self.glist.setCurrentRow(len(self.cfg["groups"]) - 1)
 
     def _del_group(self):
@@ -294,6 +317,7 @@ class SettingTab(QWidget):
         self.cur = None
         self.cfg["groups"].pop(r)
         self.glist.takeItem(r)
+        self._fit_glist()
         self.glist.setCurrentRow(max(0, r - 1))
 
     # ---------- màu chủ đạo ----------
