@@ -10,33 +10,43 @@ PAL = {
                   green_border="#1B8E3E", green_bg=["#E6F7EA", "#C9EDD4"],
                   red_border="#C62828", red_bg=["#FDEDED", "#F9D2D2", "#F3B3B3"],
                   sel_border="#EE4D2D", sel_bg="#FFF5F2", box="#7F93AB", box_off="#BFCBDA",
-                  cta="#EE4D2D", kpi1="#2454BB", kpi2="#087F83", kpi3="#8928BD"),
+                  cta="#EE4D2D", kpi1="#2454BB", kpi2="#087F83", kpi3="#8928BD", on_primary="#FFFFFF"),
     "dark": dict(bg="#0A1424", panel="#101F36", text="#E6EEF8", sub="#8FA3BD", primary="#6CABDD",
                  navy="#1C2C5B", border="#1F3556", accent="#6CABDD",
                  green_border="#3DBE62", green_bg=["#12301F", "#17432A"],
                  red_border="#EF5350", red_bg=["#3A1B1E", "#4E1F23", "#672529"],
                  sel_border="#EE4D2D", sel_bg="#3A1B1E", box="#8FA3BD", box_off="#3A506F",
-                 cta="#EE4D2D", kpi1="#2454BB", kpi2="#087F83", kpi3="#8928BD"),
+                 cta="#EE4D2D", kpi1="#2454BB", kpi2="#087F83", kpi3="#8928BD", on_primary="#FFFFFF"),
 }
 
 
-# Các màu người dùng chỉnh được (Setting -> Màu giao diện): (khóa trong PAL, nhãn)
-COLOR_ROLES = [
-    ("bg", "Nền ứng dụng"), ("panel", "Nền khung / ô nhập"), ("text", "Chữ chính"), ("sub", "Chữ phụ"),
-    ("primary", "Nút và tab đang chọn"), ("navy", "Nút khi rê chuột"), ("border", "Viền"),
-    ("accent", "Ô tick / nhấn"), ("cta", "Nút hành động chính (Set rule…)"),
-    ("sel_border", "Viền mục được chọn"), ("sel_bg", "Nền mục được chọn"),
-    ("kpi1", "Thẻ Tổng đơn (tab COT)"), ("kpi2", "Thẻ Outbound (tab COT)"), ("kpi3", "Thẻ Tỷ lệ (tab COT)"),
-]
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+DEFAULT_COLOR = PAL["light"]["primary"]      # xanh biển mặc định
+# Màu chủ đạo chọn nhanh: (tên, mã). Mã đầu tiên = mặc định.
+PRESETS = [("Xanh biển (mặc định)", DEFAULT_COLOR), ("Xanh lá", "#2E9E6B"), ("Cam", "#F28C28"),
+           ("Hồng", "#E0578F"), ("Tím", "#8B5CF6"), ("Đỏ", "#D64545"), ("Xám", "#6B7C93")]
 
 
-def get_pal(theme, overrides=None):
-    """Bảng màu của giao diện sáng/tối, cộng thêm các màu người dùng đã chỉnh (chỉ nhận mã #RRGGBB hợp lệ)."""
+def get_pal(theme, base=None):
+    """Bảng màu sáng/tối. `base` = màu chủ đạo người dùng chọn (#RRGGBB); không chọn / chọn màu mặc định thì giữ nguyên
+    bảng màu gốc, chọn màu khác thì nền, viền, chữ, nút... đều suy ra từ màu đó."""
     pal = {k: (list(v) if isinstance(v, list) else v) for k, v in PAL.get(theme, PAL["light"]).items()}
-    for k, v in (overrides or {}).items():
-        if k in pal and isinstance(pal[k], str) and isinstance(v, str) and HEX_RE.match(v):
-            pal[k] = v
+    if not (isinstance(base, str) and HEX_RE.match(base)) or base.upper() == DEFAULT_COLOR.upper():
+        return pal
+    base = base.upper()
+    W, K = "#FFFFFF", "#000000"
+    lum = lambda c: 0.299 * int(c[1:3], 16) + 0.587 * int(c[3:5], 16) + 0.114 * int(c[5:7], 16)
+    pal["primary"] = base
+    pal["on_primary"] = "#10243E" if lum(base) > 170 else "#FFFFFF"      # chữ trên nút: màu sáng thì dùng chữ tối
+    pal["navy"] = _mix(base, K, .45)
+    pal["kpi1"] = _mix(base, K, .30)
+    if theme == "dark":
+        pal.update(bg=_mix(base, K, .90), panel=_mix(base, K, .82), border=_mix(base, K, .62), text=_mix(base, W, .90),
+                   sub=_mix(base, W, .45), accent=base, box=_mix(base, W, .45), box_off=_mix(base, K, .55))
+    else:
+        pal.update(bg=_mix(base, W, .93), panel=W, border=_mix(base, W, .70), text=_mix(base, K, .84),
+                   sub=_mix(_mix(base, K, .84), W, .42), accent=_mix(base, K, .22), box=_mix(base, K, .10),
+                   box_off=_mix(base, W, .60))
     return pal
 
 
@@ -110,8 +120,8 @@ def make_indicators(theme, pal=None):
     return out
 
 
-def qss(theme, overrides=None):
-    p = get_pal(theme, overrides)
+def qss(theme, base=None):
+    p = get_pal(theme, base)
     try:
         ic = make_indicators(theme, p)
     except Exception:  # noqa: BLE001  (không có QApplication / không ghi được file -> dùng ô mặc định)
@@ -132,8 +142,8 @@ QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: 13px; }}
 QTabWidget::pane {{ border: 1px solid {p['border']}; border-radius: 8px; }}
 QTabBar::tab {{ background: {p['panel']}; padding: 8px 18px; border: 1px solid {p['border']};
                border-top-left-radius: 8px; border-top-right-radius: 8px; margin-right: 2px; }}
-QTabBar::tab:selected {{ background: {p['primary']}; color: white; font-weight: bold; }}
-QPushButton {{ background: {p['primary']}; color: white; border: none; border-radius: 6px; padding: 6px 14px; font-weight: bold; }}
+QTabBar::tab:selected {{ background: {p['primary']}; color: {p['on_primary']}; font-weight: bold; }}
+QPushButton {{ background: {p['primary']}; color: {p['on_primary']}; border: none; border-radius: 6px; padding: 6px 14px; font-weight: bold; }}
 QPushButton:hover {{ background: {p['navy']}; }}
 QPushButton:disabled {{ background: {p['border']}; color: {p['sub']}; }}
 QPushButton#primary {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {p['cta']}, stop:1 {_mix(p['cta'], '#FFFFFF', .18)});

@@ -48,7 +48,7 @@ def default_config():
         "mode": "OR",          # xanh khi đạt 1 trong 2 ngưỡng (OR) hoặc cả hai (AND)
         "refresh_min": 5,
         "theme": "light",
-        "colors": {},          # màu người dùng chỉnh đè lên giao diện sáng/tối (theo từng máy)
+        "theme_color": "",     # màu chủ đạo người dùng chọn (#RRGGBB); trống = xanh biển mặc định (theo từng máy)
         "user_email": "",
         "picker_ttl_min": 5,   # 0 = tra lại skill mọi lần refresh
         "cot_stop_v": COT_STOP_VER,

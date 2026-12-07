@@ -206,10 +206,12 @@ class PickerTab(QWidget):
         while self.side.count():
             w = self.side.takeAt(0).widget()
             if w:
+                w.hide()               # ẩn ngay: deleteLater chạy trễ nên nút cũ có thể còn hiện lại khi xem trước màu liên tục
+                w.setParent(None)
                 w.deleteLater()
         self.gbtns = {}
         for g in cfg["groups"]:
-            gb = GroupButton(g["id"], g["name"], g["color"], get_pal(self.theme, cfg.get("colors")))
+            gb = GroupButton(g["id"], g["name"], g["color"], get_pal(self.theme, cfg.get("theme_color")))
             gb.clicked.connect(self._select)
             self.side.addWidget(gb)
             self.gbtns[g["id"]] = gb
@@ -253,7 +255,7 @@ class PickerTab(QWidget):
     def render(self):
         if not self.cfg:
             return
-        pal = get_pal(self.theme, self.cfg.get("colors"))
+        pal = get_pal(self.theme, self.cfg.get("theme_color"))
         for gid, gb in self.gbtns.items():
             gb.set_selected(gid == self.sel)
             gb.set_badge(self._cot_badge((self.snap or {}).get("cot", {}).get(gid)))

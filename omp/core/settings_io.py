@@ -6,7 +6,7 @@ from datetime import datetime
 FORMAT = "omp-settings"
 FORMAT_VER = 1
 # Giữ nguyên theo từng máy (không ghi đè khi import): email đăng nhập/operator + giao diện light/dark
-LOCAL_KEYS = ("user_email", "operator_email", "theme", "colors")
+LOCAL_KEYS = ("user_email", "operator_email", "theme", "theme_color")
 TIME_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
 
 

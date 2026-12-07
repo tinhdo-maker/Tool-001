@@ -3,13 +3,13 @@ import re
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
 from ..core import settings
 from ..core.assign import CHANNEL_NAMES
-from .theme import COLOR_ROLES, get_pal
+from .theme import DEFAULT_COLOR, PRESETS
 from .multi_dropdown import MultiDropdown
 
 TIME_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
@@ -17,13 +17,14 @@ TIME_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
 
 class SettingTab(QWidget):
     saved = Signal(dict)
-    theme_preview = Signal(str, dict)      # (sáng/tối, màu chỉnh) — xem trước ngay trên toàn app
+    theme_preview = Signal(str, str)       # (sáng/tối, màu chủ đạo) — xem trước ngay trên toàn app
     sync_requested = Signal()
     export_requested = Signal()
     import_requested = Signal()
 
     def __init__(self):
         super().__init__()
+        self.theme_base = ""      # màu chủ đạo đang chọn ("" = mặc định)
         self.cfg, self.cur = settings.default_config(), None
         root = QHBoxLayout(self)
 
@@ -47,29 +48,23 @@ class SettingTab(QWidget):
         f.addRow("Tự làm mới mỗi", self.refresh)
         f.addRow("Cache picker skill", self.ttl)
         f.addRow("Giao diện", self.theme)
+        cr_ = QHBoxLayout()
+        for name, hexv in PRESETS:
+            b = QPushButton()
+            b.setFixedSize(26, 26)
+            b.setToolTip(name)
+            b.setStyleSheet(f"QPushButton{{background:{hexv};border:2px solid #FFFFFF;border-radius:13px;padding:0;}}"
+                            f"QPushButton:hover{{border:2px solid #888;}}")
+            b.clicked.connect(lambda _=False, h=hexv: self._set_theme_color(h))
+            cr_.addWidget(b)
+        b_other = QPushButton("Màu khác…")
+        b_other.clicked.connect(self._pick_theme_color)
+        cr_.addWidget(b_other)
+        cr_.addStretch()
+        f.addRow("Màu chủ đạo", cr_)
         f.addRow("Email đăng nhập", self.email)
         f.addRow("Picker Skill Rule ID", self.rule_id)
         left.addWidget(gb)
-
-        gc = QGroupBox("Màu giao diện")
-        cv = QVBoxLayout(gc)
-        hint = QLabel("Bấm ô màu để đổi — đổi ngay trên toàn app, bấm Lưu để giữ. Đổi sáng/tối sẽ đặt lại màu.")
-        hint.setWordWrap(True)
-        cv.addWidget(hint)
-        cg = QGridLayout()
-        self.swatch = {}
-        for i, (key, label) in enumerate(COLOR_ROLES):
-            b = QPushButton()
-            b.setFixedWidth(110)
-            b.clicked.connect(lambda _=False, k=key, t=label: self._pick_color(k, t))
-            self.swatch[key] = b
-            cg.addWidget(QLabel(label), i, 0)
-            cg.addWidget(b, i, 1)
-        cv.addLayout(cg)
-        b_reset = QPushButton("Đặt lại màu mặc định")
-        b_reset.clicked.connect(self._reset_colors)
-        cv.addWidget(b_reset)
-        left.addWidget(gc)
 
         gl = QGroupBox("Nhóm")
         v = QVBoxLayout(gl)
@@ -152,8 +147,7 @@ class SettingTab(QWidget):
         self.theme.blockSignals(True)
         self.theme.setCurrentText(self.cfg["theme"])
         self.theme.blockSignals(False)
-        self.colors = dict(self.cfg.get("colors") or {})
-        self._paint_swatches()
+        self.theme_base = self.cfg.get("theme_color") or ""
         self.email.setText(self.cfg["user_email"])
         self.rule_id.setText(self.cfg["picker_skill_rule_id"])
         self.cur = None
@@ -265,32 +259,18 @@ class SettingTab(QWidget):
         self.glist.takeItem(r)
         self.glist.setCurrentRow(max(0, r - 1))
 
-    # ---------- màu giao diện ----------
-    def _paint_swatches(self):
-        pal = get_pal(self.theme.currentText(), self.colors)
-        for key, b in self.swatch.items():
-            c = QColor(pal[key])
-            fg = "#000000" if c.lightness() > 140 else "#FFFFFF"
-            b.setText(pal[key].upper())
-            b.setStyleSheet(f"QPushButton{{background:{pal[key]};color:{fg};border:1px solid #888;font-weight:bold;}}")
+    # ---------- màu chủ đạo ----------
+    def _set_theme_color(self, hexv):
+        self.theme_base = "" if hexv.upper() == DEFAULT_COLOR.upper() else hexv.upper()
+        self.theme_preview.emit(self.theme.currentText(), self.theme_base)   # đổi ngay trên toàn app; bấm Lưu để giữ
 
-    def _pick_color(self, key, title):
-        cur = QColor(get_pal(self.theme.currentText(), self.colors)[key])
-        c = QColorDialog.getColor(cur, self, title)
+    def _pick_theme_color(self):
+        c = QColorDialog.getColor(QColor(self.theme_base or DEFAULT_COLOR), self, "Chọn màu chủ đạo")
         if c.isValid():
-            self.colors[key] = c.name().upper()
-            self._paint_swatches()
-            self.theme_preview.emit(self.theme.currentText(), dict(self.colors))
-
-    def _reset_colors(self):
-        self.colors = {}
-        self._paint_swatches()
-        self.theme_preview.emit(self.theme.currentText(), {})
+            self._set_theme_color(c.name())
 
     def _theme_changed(self, *_):
-        self.colors = {}
-        self._paint_swatches()
-        self.theme_preview.emit(self.theme.currentText(), {})
+        self.theme_preview.emit(self.theme.currentText(), self.theme_base)
 
     def current_config(self):
         """Cấu hình đang hiển thị trên form (kể cả phần chưa bấm Lưu). None nếu dữ liệu sai."""
@@ -300,7 +280,7 @@ class SettingTab(QWidget):
         c["factor"], c["mode"], c["refresh_min"] = self.factor.value(), self.mode.currentText(), self.refresh.value()
         c["picker_ttl_min"], c["theme"], c["user_email"] = self.ttl.value(), self.theme.currentText(), self.email.text().strip()
         c["picker_skill_rule_id"] = self.rule_id.text().strip() or "Pick0452"
-        c["colors"] = dict(self.colors)
+        c["theme_color"] = self.theme_base
         return copy.deepcopy(c)
 
     def _save(self):

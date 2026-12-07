@@ -211,6 +211,20 @@ def test_cot_report():
     except ValueError: pass
 
 
+def test_theme_color():
+    import re
+    from omp.ui.theme import DEFAULT_COLOR, HEX_RE, PAL, get_pal
+    assert get_pal("light") == PAL["light"] and get_pal("dark", DEFAULT_COLOR) == PAL["dark"]    # mặc định giữ nguyên
+    assert get_pal("light", "không phải màu") == PAL["light"]                                      # mã sai -> bỏ qua
+    for theme in ("light", "dark"):
+        for base in ("#2E9E6B", "#F28C28", "#8B5CF6", "#FFD54F"):
+            p = get_pal(theme, base)
+            assert p["primary"] == base
+            assert all(HEX_RE.match(v) for v in p.values() if isinstance(v, str)), (theme, base)
+    assert get_pal("light", "#FFD54F")["on_primary"] != "#FFFFFF" and get_pal("light", "#2E9E6B")["on_primary"] == "#FFFFFF"
+    assert get_pal("dark", "#2E9E6B")["bg"] != get_pal("light", "#2E9E6B")["bg"]
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

@@ -98,17 +98,17 @@ class MainWindow(QMainWindow):
         self.resizeDocks([self.dock], [max(380, min(520, self.width() * 2 // 5))], Qt.Horizontal)
 
     # ---------- cấu hình ----------
-    def paint(self, theme, colors):
+    def paint(self, theme, color):
         """Áp màu cho toàn app (stylesheet + các thẻ vẽ riêng ở tab Picker/COT)."""
-        QApplication.instance().setStyleSheet(qss(theme, colors))
-        self.cot.set_palette(get_pal(theme, colors))
+        QApplication.instance().setStyleSheet(qss(theme, color))
+        self.cot.set_palette(get_pal(theme, color))
 
-    def preview_theme(self, theme, colors):
-        self.paint(theme, colors)
-        self.picker.set_config({**self.cfg, "theme": theme, "colors": colors})
+    def preview_theme(self, theme, color):
+        self.paint(theme, color)
+        self.picker.set_config({**self.cfg, "theme": theme, "theme_color": color})
 
     def apply_cfg(self):
-        self.paint(self.cfg["theme"], self.cfg.get("colors"))
+        self.paint(self.cfg["theme"], self.cfg.get("theme_color"))
         self.picker.set_config(self.cfg)
         self.setting.set_config(self.cfg)
         self.assign.set_config(self.cfg)
@@ -121,7 +121,7 @@ class MainWindow(QMainWindow):
         old = settings.structure_signature(self.cfg)
         self.cfg = cfg
         settings.save(self.whs, cfg)
-        self.paint(cfg["theme"], cfg.get("colors"))
+        self.paint(cfg["theme"], cfg.get("theme_color"))
         self.picker.set_config(cfg)
         self.assign.set_config(cfg)
         if settings.structure_signature(cfg) != old:
