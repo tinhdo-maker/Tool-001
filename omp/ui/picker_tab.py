@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
 from ..core.calc import compute_zones
-from .theme import PAL
+from .theme import get_pal
 
 CARD_W = 178
 
@@ -209,7 +209,7 @@ class PickerTab(QWidget):
                 w.deleteLater()
         self.gbtns = {}
         for g in cfg["groups"]:
-            gb = GroupButton(g["id"], g["name"], g["color"], PAL[self.theme])
+            gb = GroupButton(g["id"], g["name"], g["color"], get_pal(self.theme, cfg.get("colors")))
             gb.clicked.connect(self._select)
             self.side.addWidget(gb)
             self.gbtns[g["id"]] = gb
@@ -253,7 +253,7 @@ class PickerTab(QWidget):
     def render(self):
         if not self.cfg:
             return
-        pal = PAL[self.theme]
+        pal = get_pal(self.theme, self.cfg.get("colors"))
         for gid, gb in self.gbtns.items():
             gb.set_selected(gid == self.sel)
             gb.set_badge(self._cot_badge((self.snap or {}).get("cot", {}).get(gid)))

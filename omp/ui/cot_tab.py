@@ -2,8 +2,8 @@
 trạng thái, lọc Wave/tìm kiếm, bảng đơn, Copy OBVN, lưu Excel gốc. Chỉ ĐỌC WMS (tạo Export report của chính user)."""
 from PySide6.QtCore import QAbstractTableModel, QDate, QModelIndex, Qt, QThread, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QMessageBox, QProgressBar, QPushButton, QTableView, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QLineEdit, QMessageBox, QProgressBar, QPushButton, QTableView, QVBoxLayout, QWidget)
 
 from ..core import cot_report as cr
 
@@ -78,9 +78,10 @@ class CotTab(QWidget):
         self.host = host
         self.orders, self.report, self.job, self.rng = [], None, None, None
         self.status_sel = None    # None = Tổng
-        self.setStyleSheet("QPushButton:checked{border:2px solid #EE4D2D;font-weight:bold;}")
         lay = QVBoxLayout(self)
 
+        body = QHBoxLayout()
+        left = QVBoxLayout()
         top = QHBoxLayout()
         self.carrier = QComboBox()
         for k, c in cr.CARRIERS.items():
@@ -95,34 +96,41 @@ class CotTab(QWidget):
         for w in (self.carrier, self.day, self.btn_load, self.btn_save):
             top.addWidget(w)
         top.addStretch()
-        lay.addLayout(top)
+        left.addLayout(top)
 
         self.cot_row = QHBoxLayout()
         self.cot_btns, self.cot_id = [], None
-        lay.addLayout(self.cot_row)
+        left.addLayout(self.cot_row)
         self.range_lbl = QLabel()
         self.range_lbl.setWordWrap(True)
-        lay.addWidget(self.range_lbl)
+        left.addWidget(self.range_lbl)
 
         kpi = QHBoxLayout()
-        self.k_total, self.k_out, self.k_rate = (self._card("TỔNG ĐƠN", "#2454bb"), self._card("ĐƠN OUTBOUND", "#087f83"),
-                                                 self._card("TỶ LỆ OUTBOUND", "#8928bd"))
+        self.k_total = self._card("TỔNG ĐƠN", "Đơn hợp lệ · đã loại Cancel")
+        self.k_out = self._card("ĐƠN OUTBOUND", "Đã hoàn thành Outbound")
+        self.k_rate = self._card("TỶ LỆ OUTBOUND", "0 / 0 đơn")
         for k in (self.k_total, self.k_out, self.k_rate):
             kpi.addWidget(k[0], 1)
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setFixedHeight(6)
-        lay.addLayout(kpi)
-        lay.addWidget(self.bar)
+        self.k_rate[0].layout().addWidget(self.bar)
+        left.addLayout(kpi)
+        self.out_lbl = QLabel("Outbound 0 / 0 đơn hợp lệ · đã loại Cancel")
+        left.addWidget(self.out_lbl)
+        left.addStretch()
+        body.addLayout(left, 3)
 
-        grid = QGridLayout()
+        gst = QGroupBox("TRẠNG THÁI · BẤM ĐỂ XEM ĐƠN")
+        grid = QGridLayout(gst)
         self.sbtn = {}
         for i, code in enumerate(cr.STATUS_BUTTONS):
             b = StatusButton("Tổng" if code is None else cr.STATUSES[code])
             b.clicked.connect(lambda _=False, c=code: self.select_status(c))
             self.sbtn[code] = b
-            grid.addWidget(b, i // 7, i % 7)
-        lay.addLayout(grid)
+            grid.addWidget(b, i // 4, i % 4)
+        body.addWidget(gst, 2)
+        lay.addLayout(body)
 
         flt = QHBoxLayout()
         self.wave = QComboBox()
@@ -159,19 +167,26 @@ class CotTab(QWidget):
         self.btn_copy.clicked.connect(self.copy_obvn)
         self.fill_cots()
         self.update_counts([])
+        from .theme import get_pal
+        self.set_palette(get_pal("light"))
 
     # ---------- giao diện ----------
-    @staticmethod
-    def _card(title, color):
+    def _card(self, title, caption):
         f = QFrame()
-        f.setStyleSheet(f"QFrame{{background:{color};border-radius:10px;}} QLabel{{background:transparent;color:white;}}")
         l = QVBoxLayout(f)
-        t, v = QLabel(title), QLabel("0")
+        t, v, c = QLabel(title), QLabel("0"), QLabel(caption)
         t.setStyleSheet("font-weight:bold;")
         v.setStyleSheet("font-size:28px;font-weight:900;")
         l.addWidget(t)
         l.addWidget(v)
-        return f, v
+        l.addWidget(c)
+        return f, v, c
+
+    def set_palette(self, pal):
+        """Màu các thẻ KPI + viền mục đang chọn theo bảng màu hiện tại (Setting -> Màu giao diện)."""
+        for k, key in ((self.k_total, "kpi1"), (self.k_out, "kpi2"), (self.k_rate, "kpi3")):
+            k[0].setStyleSheet(f"QFrame{{background:{pal[key]};border-radius:10px;}} QLabel{{background:transparent;color:white;}}")
+        self.setStyleSheet(f"QPushButton:checked{{border:2px solid {pal['sel_border']};font-weight:bold;}}")
 
     def carrier_cfg(self):
         return self.carrier.currentData(), cr.CARRIERS[self.carrier.currentData()]
@@ -184,7 +199,11 @@ class CotTab(QWidget):
         self.cot_btns = []
         _, c = self.carrier_cfg()
         for cot in c["cots"]:
-            b = QPushButton(f"{cot['name']}\n{cot['start']}–{cot['end']}")
+            if c.get("previous"):
+                rng = f"{cot['start']} hôm trước → {cot['end']}"
+            else:
+                rng = f"{cot['start']}–{cot['end']}" + (" (+1)" if cot["end"] <= cot["start"] else "")
+            b = QPushButton(f"{cot['name']}\n{rng}")
             b.setCheckable(True)
             b.clicked.connect(lambda _=False, i=cot["id"]: self.select_cot(i))
             self.cot_row.addWidget(b)
@@ -252,6 +271,8 @@ class CotTab(QWidget):
         self.k_total[1].setText(f"{total:,}")
         self.k_out[1].setText(f"{done:,}")
         self.k_rate[1].setText(f"{pct:.1f}%")
+        self.k_rate[2].setText(f"{done:,} / {total:,} đơn")
+        self.out_lbl.setText(f"Outbound {done:,} / {total:,} đơn hợp lệ · đã loại Cancel")
         self.bar.setValue(int(pct))
         self.refresh_view()
 
