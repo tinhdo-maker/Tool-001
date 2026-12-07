@@ -13,9 +13,21 @@ def list_flow_groups(s):
             for x in d.get("setting_list", [])]
 
 
-def list_dyn_groups(s, whs):
-    d = s.request("GET", f"{APPS}/config/waverule/search_dynamic_wave_rule_group_list?whs_id={whs}")
-    return [{"id": str(x["id"]), "name": x.get("group_name") or str(x["id"])} for x in d.get("list", [])]
+def list_dyn_groups(s, whs, count=200, max_pages=10):
+    """Danh sách Dynamic Wave group (id + tên). Lấy theo trang để không sót group khi danh sách dài;
+    nếu WMS bỏ qua phân trang (trả lại cùng danh sách) thì dừng ngay khi không có group mới."""
+    out, seen = [], set()
+    for page in range(1, max_pages + 1):
+        d = s.request("GET", f"{APPS}/config/waverule/search_dynamic_wave_rule_group_list?whs_id={whs}"
+                             f"&pageno={page}&count={count}")
+        rows = d.get("list") or []
+        new = [x for x in rows if str(x["id"]) not in seen]
+        for x in new:
+            seen.add(str(x["id"]))
+            out.append({"id": str(x["id"]), "name": x.get("group_name") or str(x["id"])})
+        if not new or len(rows) < count:
+            break
+    return out
 
 
 # ---- Flow: đơn theo zone của 1 Flow Pick group ----
@@ -113,7 +125,10 @@ def picker_skill(s, uid):
     flow = [str(x) for x in row.get("setting_group_id_list") or [] if x not in (None, "", 0)]
     dyn_rows = row.get("dynamic_wave_group_list") or row.get("dynamic_wave_order_group_list") or []
     dyn = [str(g.get("group_id")) for g in dyn_rows if isinstance(g, dict) and g.get("group_id")]
-    return {"zones": sorted(set(zones)), "flow": sorted(set(flow)), "dyn": sorted(set(dyn))}
+    # nếu WMS có trả kèm tên group trong Picker Skill thì giữ lại để hiện tên cho group không có trong danh sách Sync
+    names = {str(g.get("group_id")): str(n) for g in dyn_rows if isinstance(g, dict) and g.get("group_id")
+             for n in [g.get("group_name") or g.get("dynamic_wave_group_name") or g.get("name")] if n}
+    return {"zones": sorted(set(zones)), "flow": sorted(set(flow)), "dyn": sorted(set(dyn)), "dyn_names": names}
 
 
 def picker_zones(s, uid):

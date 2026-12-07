@@ -84,7 +84,7 @@ class CotTab(QWidget):
         left = QVBoxLayout()
         top = QHBoxLayout()
         self.carrier = QComboBox()
-        for k, c in cr.CARRIERS.items():
+        for k, c in self.carriers().items():
             self.carrier.addItem(c["name"], k)
         self.day = QDateEdit(QDate.currentDate())
         self.day.setCalendarPopup(True)
@@ -93,7 +93,11 @@ class CotTab(QWidget):
         self.btn_load.setObjectName("primary")
         self.btn_save = QPushButton("Lưu Excel gốc")
         self.btn_save.setEnabled(False)
-        for w in (self.carrier, self.day, self.btn_load, self.btn_save):
+        self.btn_more = QPushButton("···")
+        self.btn_more.setToolTip("Khung giờ COT (sửa giờ COT và ExHT)")
+        self.btn_more.setFixedWidth(40)
+        self.btn_more.clicked.connect(self.edit_windows)
+        for w in (self.carrier, self.day, self.btn_load, self.btn_save, self.btn_more):
             top.addWidget(w)
         top.addStretch()
         left.addLayout(top)
@@ -188,8 +192,29 @@ class CotTab(QWidget):
             k[0].setStyleSheet(f"QFrame{{background:{pal[key]};border-radius:10px;}} QLabel{{background:transparent;color:white;}}")
         self.setStyleSheet(f"QPushButton:checked{{border:2px solid {pal['sel_border']};font-weight:bold;}}")
 
+    def carriers(self):
+        """Khung giờ COT đang dùng: mặc định + phần đã sửa trong cài đặt."""
+        return cr.carriers((getattr(self.host, "cfg", None) or {}).get("cot_windows"))
+
     def carrier_cfg(self):
-        return self.carrier.currentData(), cr.CARRIERS[self.carrier.currentData()]
+        return self.carrier.currentData(), self.carriers()[self.carrier.currentData()]
+
+    def reload_windows(self):
+        """Cài đặt đổi (đổi kho, import...) -> nạp lại khung giờ COT, giữ COT đang chọn nếu còn."""
+        keep = self.cot_id
+        self.fill_cots()
+        if any(i == keep for i, _ in self.cot_btns):
+            self.select_cot(keep)
+
+    def edit_windows(self):
+        from .cot_windows_dialog import CotWindowsDialog
+        dlg = CotWindowsDialog(self, self.carriers())
+        if dlg.exec():
+            self.host.save_cot_windows(dlg.result_windows())
+            keep = self.cot_id
+            self.fill_cots()
+            if any(i == keep for i, _ in self.cot_btns):
+                self.select_cot(keep)
 
     def fill_cots(self):
         while self.cot_row.count():
@@ -221,9 +246,18 @@ class CotTab(QWidget):
         cot = next(x for x in c["cots"] if x["id"] == self.cot_id)
         return cr.time_range(self.day.date().toString("yyyy-MM-dd"), c, cot)
 
+    def current_exht(self):
+        key, c = self.carrier_cfg()
+        cot = next(x for x in c["cots"] if x["id"] == self.cot_id)
+        return cr.exht_range(self.day.date().toString("yyyy-MM-dd"), key, c, cot)
+
     def update_range(self):
         beg, end = self.current_range()
-        self.range_lbl.setText(f"{self.carrier.currentText()} · Create Time · {beg:%d/%m/%Y %H:%M} → {end:%d/%m/%Y %H:%M}")
+        txt = f"{self.carrier.currentText()} · Create Time · {beg:%d/%m/%Y %H:%M} → {end:%d/%m/%Y %H:%M}"
+        ex = self.current_exht()
+        if ex:
+            txt += f" · ExHT {ex[0]:%d/%m/%Y %H:%M} → {ex[1]:%d/%m/%Y %H:%M}"
+        self.range_lbl.setText(txt)
 
     # ---------- tải dữ liệu ----------
     def load(self):
@@ -235,7 +269,7 @@ class CotTab(QWidget):
         key, c = self.carrier_cfg()
         beg, end = self.current_range()
         try:
-            body = cr.export_body(beg, end, c["channels"])
+            body = cr.export_body(beg, end, c["channels"], self.current_exht())
         except ValueError as e:
             return self.status.setText(str(e))
         self.btn_load.setEnabled(False)

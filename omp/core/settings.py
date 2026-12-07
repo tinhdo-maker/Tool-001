@@ -61,6 +61,7 @@ def default_config():
         ],
         "picker_skill_rule_id": "Pick0452",   # Assign: Picking Rule ID cho Picker Skill
         "operator_email": "",                # Assign: hỏi qua hộp thoại lúc cần, rồi nhớ
+        "cot_windows": {},     # khung giờ COT (tab ⚡ COT) người dùng đã sửa; trống = mặc định
         "catalog": {"flow": [], "dyn": [], "zones": [], "clusters": {}},   # lấy từ Sync
     }
 

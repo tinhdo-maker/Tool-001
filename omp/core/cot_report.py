@@ -1,7 +1,9 @@
 """Tab ⚡ COT (port từ IntraCity): tải report Export của WMS cho 1 nhà vận chuyển + 1 khung COT,
 gom theo OBVN, loại Cancel, đếm theo trạng thái. Phần ở đây là logic thuần (không dính UI)."""
+import copy
 import io
 import json
+import re
 import time
 import unicodedata
 import zipfile
@@ -38,6 +40,60 @@ CARRIERS = {
 }
 
 
+# ExHT: lọc thêm theo Cut-off time. Mặc định tắt; khung ExHT mặc định = khung COT.
+for _c in CARRIERS.values():
+    for _cot in _c["cots"]:
+        _cot.update(exht_start=_cot["start"], exht_end=_cot["end"], exht_enabled=False)
+
+OFFSET_LABELS = [(-1, "Ngày trước (-1)"), (0, "Cùng ngày (0)"), (1, "Ngày sau (+1)"), (2, "Sau 2 ngày (+2)"), ("legacy", "Như cũ")]
+_HM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def carriers(windows=None):
+    """Khung giờ COT đang dùng = mặc định + phần người dùng đã sửa trong cài đặt (cfg["cot_windows"])."""
+    out = copy.deepcopy(CARRIERS)
+    for key, saved in (windows or {}).items():
+        if key not in out or not isinstance(saved, list):
+            continue
+        by_id = {str(c.get("id")): c for c in saved if isinstance(c, dict)}
+        for cot in out[key]["cots"]:
+            sv = by_id.get(cot["id"])
+            if not sv:
+                continue
+            for f in ("start", "end", "exht_start", "exht_end"):
+                if isinstance(sv.get(f), str) and _HM.match(sv[f]):
+                    cot[f] = sv[f]
+            if isinstance(sv.get("name"), str) and sv["name"].strip():
+                cot["name"] = sv["name"].strip()
+            if isinstance(sv.get("exht_enabled"), bool):
+                cot["exht_enabled"] = sv["exht_enabled"]
+            if sv.get("exht_day_offset") in (-1, 0, 1, 2, "legacy") and not isinstance(sv.get("exht_day_offset"), bool):
+                cot["exht_day_offset"] = sv["exht_day_offset"]
+    return out
+
+
+def exht_day_offset(key, carrier, cot):
+    """Số ngày lệch của khung ExHT so với ngày đang xem; None = "Như cũ" (tính như khung COT của nhà vận chuyển)."""
+    v = cot.get("exht_day_offset")
+    if isinstance(v, int) and not isinstance(v, bool) and v in (-1, 0, 1, 2):
+        return v
+    if v == "legacy" or carrier.get("previous"):
+        return None
+    return 1 if key == "intra" and cot["id"] in ("1", "2") else 0
+
+
+def exht_range(day, key, carrier, cot):
+    """(bắt đầu, kết thúc) theo Cut-off time khi bật "Áp dụng", không bật thì None."""
+    if cot.get("exht_enabled") is not True:
+        return None
+    off = exht_day_offset(key, carrier, cot)
+    hours = {"start": cot.get("exht_start", cot["start"]), "end": cot.get("exht_end", cot["end"])}
+    if off is None:
+        return time_range(day, carrier, hours)
+    start_day = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=off)).strftime("%Y-%m-%d")
+    return time_range(start_day, {}, hours)
+
+
 def time_range(day, carrier, cot):
     """day 'YYYY-MM-DD' -> (bắt đầu, kết thúc) theo Create Time. COT qua đêm (end <= start) cộng 1 ngày ở cuối;
     nhóm 'previous' (SPX CK 17h→17h) lùi đầu 1 ngày."""
@@ -50,12 +106,15 @@ def time_range(day, carrier, cot):
     return beg, end
 
 
-def export_body(beg, end, channels):
+def export_body(beg, end, channels, exht=None):
     if not channels:
         raise ValueError("Chưa có mã nhà vận chuyển cho nhóm COT.")
     a, b = int(beg.replace(tzinfo=VN).timestamp()), int(end.replace(tzinfo=VN).timestamp())
     extra = dict(beg_ctime=a, end_ctime=b, channel_id_list=list(channels), from_listpage=1, include_sku_list=1,
                  order_type=0, date_ref=0, time_from=a, time_to=b)
+    if exht:
+        extra.update(beg_cut_off_time=int(exht[0].replace(tzinfo=VN).timestamp()),
+                     end_cut_off_time=int(exht[1].replace(tzinfo=VN).timestamp()))
     return dict(export_module=2, task_type=722, extra_data=json.dumps(extra, separators=(",", ":")))
 
 

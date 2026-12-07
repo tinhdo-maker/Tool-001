@@ -1,5 +1,6 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import json
 from datetime import datetime
 from omp.core import cot, calc, settings
 from omp.core.fetcher import Cache, run_refresh
@@ -116,7 +117,7 @@ def test_refresh():
     dv = {d["email"]: d for d in snap["deviations"]}
     assert set(dv) == {"p5@x"}      # chỉ báo rule THỪA: P1/P2 thiếu rule, P4 chưa có rule nào, P3 khớp -> bỏ qua
     assert dv["p5@x"]["group"] == "SDD" and dv["p5@x"]["share"] > 0.66
-    assert dv["p5@x"]["extra"] == ["Flow: OTHER (thuộc Normal)"]
+    assert dv["p5@x"]["extra"] == ["Flow #OTHER (chưa có tên — bấm Sync rule) (thuộc Normal)"]
     assert [m["email"] for m in snap["multi"]] == ["p2@x"] and snap["multi"][0]["groups"] == ["SDD"]
     assert not any("không có nhóm nào" in w for w in snap["warnings"])
 
@@ -223,6 +224,64 @@ def test_theme_color():
             assert all(HEX_RE.match(v) for v in p.values() if isinstance(v, str)), (theme, base)
     assert get_pal("light", "#FFD54F")["on_primary"] != "#FFFFFF" and get_pal("light", "#2E9E6B")["on_primary"] == "#FFFFFF"
     assert get_pal("dark", "#2E9E6B")["bg"] != get_pal("light", "#2E9E6B")["bg"]
+
+
+def test_rule_names_and_windows():
+    from datetime import datetime
+    from omp.core import api, cot_report as cr, fetcher
+    cfg = settings.default_config()
+    cfg["catalog"]["dyn"] = [{"id": "4263", "name": "Normal + Intra MSAQ"}]
+    g_norm = next(g for g in cfg["groups"] if g["id"] == "normal"); g_norm["dyn_groups"] = ["4263"]
+    # rule thừa hiện TÊN; chưa có tên thì ghi rõ thay vì chỉ trơ mã
+    ex, _ = fetcher.deviation({"flow": [], "dyn": ["4263", "9999", "7777"], "dyn_names": {"7777": "Tên từ Picker Skill"}},
+                              next(g for g in cfg["groups"] if g["id"] == "sdd"), cfg["groups"], cfg)
+    assert ex[0] == "Dyn: Normal + Intra MSAQ (thuộc Normal)" and ex[1].startswith("Dyn: Tên từ Picker Skill")
+    assert ex[2].startswith("Dyn #9999 (chưa có tên")
+
+    # Sync Dynamic Wave group theo trang; WMS bỏ qua phân trang thì không lặp vô hạn
+    class S:
+        def __init__(self, pages): self.pages, self.calls = pages, 0
+        def request(self, m, path):
+            self.calls += 1
+            q = dict(x.split("=") for x in path.split("?")[1].split("&")); pg = int(q["pageno"])
+            return {"list": self.pages.get(pg, [])}
+    mk = lambda a, b: [{"id": i, "group_name": f"G{i}"} for i in range(a, b)]
+    s1 = S({1: mk(0, 200), 2: mk(200, 230)}); assert len(api.list_dyn_groups(s1, "VNN")) == 230 and s1.calls == 2
+    s2 = S({p: mk(0, 200) for p in range(1, 20)}); assert len(api.list_dyn_groups(s2, "VNN")) == 200 and s2.calls == 2
+
+    # ExHT + khung giờ COT chỉnh trong cài đặt
+    cs = cr.carriers()
+    intra = cs["intra"]; c1, c3 = intra["cots"][0], intra["cots"][2]
+    assert cr.exht_range("2026-12-07", "intra", intra, c1) is None                      # chưa tick Áp dụng
+    c1["exht_enabled"] = c3["exht_enabled"] = True
+    assert cr.exht_range("2026-12-07", "intra", intra, c1) == (datetime(2026, 12, 8, 20), datetime(2026, 12, 8, 23))   # Ngày sau (+1)
+    assert cr.exht_range("2026-12-07", "intra", intra, c3) == (datetime(2026, 12, 7, 2), datetime(2026, 12, 7, 16))    # Cùng ngày (0)
+    ck = cs["spxck"]; ck["cots"][0]["exht_enabled"] = True
+    assert cr.exht_range("2026-12-07", "spxck", ck, ck["cots"][0]) == (datetime(2026, 12, 6, 17), datetime(2026, 12, 7, 17))   # Như cũ
+    b = json.loads(cr.export_body(datetime(2026, 12, 7, 20), datetime(2026, 12, 7, 23), ["1"], cr.exht_range("2026-12-07", "intra", intra, c1))["extra_data"])
+    assert b["end_cut_off_time"] - b["beg_cut_off_time"] == 10800 and "beg_cut_off_time" not in json.loads(cr.export_body(datetime(2026, 12, 7, 20), datetime(2026, 12, 7, 23), ["1"])["extra_data"])
+    saved = {"intra": [{"id": "1", "name": "Ca tối", "start": "19:30", "end": "23:15", "exht_enabled": True, "exht_day_offset": 0, "exht_start": "bậy", "xyz": 1}]}
+    m = cr.carriers(saved)["intra"]["cots"]
+    assert (m[0]["name"], m[0]["start"], m[0]["end"], m[0]["exht_start"], m[0]["exht_enabled"]) == ("Ca tối", "19:30", "23:15", "20:00", True)   # mã giờ sai bị bỏ qua
+    assert m[1]["start"] == "23:00" and len(m) == 4                                                                                 # COT khác giữ mặc định
+
+
+def test_windows_dialog():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from omp.core import cot_report as cr
+    from omp.ui.cot_windows_dialog import CotWindowsDialog
+    d = CotWindowsDialog(None, cr.carriers())
+    res = d.result_windows()
+    assert [c["id"] for c in res["intra"]] == ["1", "2", "3", "4"] and res["spxck"][0]["exht_day_offset"] == "legacy"
+    assert res["intra"][0]["exht_day_offset"] == 1 and res["intra"][2]["exht_day_offset"] == 0
+    row = d.rows[0]; row[8].setChecked(True); row[7].setCurrentIndex(row[7].findData(-1))     # tick Áp dụng, "Ngày trước (-1)"
+    back = cr.carriers(d.result_windows())["intra"]["cots"][0]
+    assert back["exht_enabled"] is True and back["exht_day_offset"] == -1
+    d._fill(cr.carriers())                                                                      # Khôi phục mặc định
+    assert d.result_windows()["intra"][0]["exht_enabled"] is False
 
 
 if __name__ == "__main__":

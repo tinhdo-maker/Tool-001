@@ -138,6 +138,7 @@ class MainWindow(QMainWindow):
     def apply_cfg(self):
         self.paint(self.cfg["theme"], self.cfg.get("theme_color"))
         self.picker.set_config(self.cfg)
+        self.cot.reload_windows()
         self.setting.set_config(self.cfg)
         self.assign.set_config(self.cfg)
 
@@ -240,6 +241,10 @@ class MainWindow(QMainWindow):
         self.snap = snap
         self.countdown = self.cfg["refresh_min"] * 60
         self.picker.set_snapshot(snap)
+        # Có rule chưa có tên (group mới tạo sau lần Sync trước) -> tự Sync lại 1 lần cho kho này để hiện tên
+        if snap.get("unknown_rules") and getattr(self, "_auto_synced", None) != self.whs:
+            self._auto_synced = self.whs
+            self.sync(then_refresh=True)
 
     def _refresh_failed(self, msg):
         self.countdown = self.cfg["refresh_min"] * 60
@@ -270,6 +275,12 @@ class MainWindow(QMainWindow):
         self.assign.set_config(self.cfg)
         if then_refresh:
             self.refresh()
+
+    def save_cot_windows(self, windows):
+        """Lưu khung giờ COT (tab ⚡ COT) vào cài đặt của kho hiện tại."""
+        self.cfg["cot_windows"] = windows
+        if self.whs:
+            settings.save(self.whs, self.cfg)
 
     def closeEvent(self, e):
         self.session.stop()

@@ -37,7 +37,11 @@ def deviation(info, best, groups, cfg):
     """So rule thực tế của picker với config nhóm gần nhất -> (rule thừa, rule thiếu) dạng chữ hiển thị."""
     cat = {"Flow": {c["id"]: c["name"] for c in cfg["catalog"]["flow"]},
            "Dyn": {c["id"]: c["name"] for c in cfg["catalog"]["dyn"]}}
-    label = lambda k, i: f"{k}: {cat[k].get(i, i)}"
+    extra_names = info.get("dyn_names") or {}
+
+    def label(k, i):
+        name = cat[k].get(i) or (extra_names.get(i) if k == "Dyn" else None)
+        return f"{k}: {name}" if name else f"{k} #{i} (chưa có tên — bấm Sync rule)"
     owner = {}
     for g in groups:
         for t in _group_ids(g):
@@ -108,9 +112,11 @@ def run_refresh(session, whs, cfg, cache, progress, now=None, save_ops=None):
     pickers = {"total": {}}
     for g in groups:
         pickers[g["id"]] = {}
-    multi, devs = [], []
+    multi, devs, unknown = [], [], set()
+    known = {"Flow": {c["id"] for c in cfg["catalog"]["flow"]}, "Dyn": {c["id"] for c in cfg["catalog"]["dyn"]}}
     for em, name, info in people:
         zones = info["zones"]
+        unknown |= {(k, i) for k, i in _ids(info) if i not in known[k] and not (info.get("dyn_names") or {}).get(i)}
         best, share = classify(info, groups)
         # Chỉ báo rule THỪA so với nhóm gần nhất. Rule thiếu (picker chưa đủ rule của nhóm / chưa có rule nào) bỏ qua hoàn toàn.
         ex, _ms = deviation(info, best, groups, cfg)
@@ -131,6 +137,7 @@ def run_refresh(session, whs, cfg, cache, progress, now=None, save_ops=None):
                 e["p"] += 1.0 / n
                 e["list"].append({"email": em, "name": name, "n": n, "groups": [best["name"]]})
     snap["pickers"], snap["multi"], snap["deviations"] = pickers, multi, devs
+    snap["unknown_rules"] = sorted(f"{k} {i}" for k, i in unknown)       # rule picker đang có nhưng chưa có tên trong danh sách Sync
     unk = sum(1 for d in devs if not d["group"])
     if unk:
         warn.append(f"{unk} picker không có nhóm nào chiếm >50% rule nên không được tính — xem nút \"Picker thừa rule\".")
