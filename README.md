@@ -1,4 +1,4 @@
-# Outbound Master Picking v2.0.1
+# Outbound Master Picking v2.1.1
 
 Bản cập nhật giao diện từ v2.0 (cùng mã nguồn với v1.2.3). Dòng trạng thái Auto Swap ở góc trên trái của cửa sổ, phía trên cả ba tab. Bánh răng viền mảnh cạnh công tắc trong Setting mở các cài đặt, gồm cả email WMS.
 
@@ -17,7 +17,7 @@ Chưa test trên WMS thật: thử 1 nhân viên mỗi Type trước khi gán h�
 Cấu trúc `flow_pick_working_zone_list` khi verify đang đọc theo kiểu "chịu lỗi" (chưa kiểm chứng) — nếu báo LỆCH Flow Pick Zone dù đúng, gửi mình response mẫu.
 
 ## Phát hành + auto-update (GitHub)
-Mã nguồn này đã đặt `CURRENT_VERSION` là `2.0.1` và cập nhật `changelog.txt`. Khi ghép vào Tool-001, giữ `version.json` của bản đang phát hành trên GitHub. Dùng tag `v2.0.1` để workflow tạo bản cập nhật cho máy đang chạy v2.0.
+Mã nguồn này đặt `CURRENT_VERSION` là `2.1.1`. Hộp thoại updater chỉ hiện tối đa 2 ghi chú ngắn và giữ nút **Cập nhật ngay** / **Để sau** cố định bên dưới. Khi phát hành, dùng tag `v2.1.1`; workflow tạo `.exe` và cập nhật `version.json` chỉ với ghi chú của phiên bản đó.
 
 1. Repo > Settings > Actions > General > Workflow permissions = **Read and write**.
 2. Sửa `omp/version.py` (CURRENT_VERSION) + `changelog.txt`, commit, rồi: `git tag vX.Y.Z && git push --tags`.

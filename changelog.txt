@@ -1,3 +1,4 @@
+v2.1.1: Rút gọn hộp thoại cập nhật, giữ nút Cập nhật ngay và Để sau luôn hiển thị; chỉ ghi chú phiên bản mới được gửi lên version.json.
 v2.0.1
 - Trạng thái Auto Swap luôn ở góc trên trái trên mọi tab. Nút bánh răng trong Setting có nền trong suốt, viền mảnh.
 - COT (Intra) dùng hai khung thống kê, thẻ KPI chuyển màu và viền vàng cam để đánh dấu lựa chọn. Có thể thu gọn thống kê để xem thêm đơn.

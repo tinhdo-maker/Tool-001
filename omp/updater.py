@@ -10,7 +10,8 @@ import time
 import urllib.request
 
 from PySide6.QtCore import QThread, Signal
-from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QLabel, QMessageBox,
+                               QProgressDialog, QVBoxLayout)
 
 from .version import CURRENT_VERSION
 
@@ -28,6 +29,35 @@ def parse_version(v):
 
 def is_newer(remote, local=CURRENT_VERSION):
     return parse_version(remote) > parse_version(local)
+
+
+def compact_changelog(changelog, max_items=2, max_chars=105):
+    """Lấy tối đa 2 ý đầu của phiên bản mới, bỏ toàn bộ lịch sử cũ."""
+    header = re.compile(r"^v?\d+(?:\.\d+){1,3}(?:\s*:\s*(.*))?$", re.IGNORECASE)
+    items = []
+    in_first_section = False
+    for raw in str(changelog or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        match = header.match(line)
+        if match:
+            if in_first_section:
+                break
+            in_first_section = True
+            line = (match.group(1) or "").strip()
+            if not line:
+                continue
+        elif not in_first_section:
+            in_first_section = True
+        line = re.sub(r"^[-•]\s*", "", line).strip()
+        if line:
+            items.append(line[:max_chars - 1].rstrip() + "…" if len(line) > max_chars else line)
+        if len(items) >= max_items:
+            break
+    if not items:
+        return "Bản cập nhật có một số cải tiến mới."
+    return "\n".join(f"• {item}" for item in items)
 
 
 class CheckThread(QThread):
@@ -114,12 +144,34 @@ def check(parent):
 
 
 def _ask(parent, info):
-    notes = info.get("changelog") or "(không có ghi chú)"
-    box = QMessageBox(parent)
-    box.setWindowTitle("Có bản cập nhật")
-    box.setText(f"Bản mới {info['version']} (đang dùng {CURRENT_VERSION}).\n\n{notes}\n\nCập nhật ngay?")
-    box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
-    if box.exec() != QMessageBox.Yes:
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("Có bản cập nhật")
+    dialog.setModal(True)
+    dialog.setFixedSize(520, 290)
+    layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(22, 20, 22, 16)
+    layout.setSpacing(12)
+
+    version_label = QLabel(f"Bản mới {info['version']} (đang dùng {CURRENT_VERSION})")
+    version_label.setStyleSheet("font-size: 15px; font-weight: 600;")
+    layout.addWidget(version_label)
+
+    notes_label = QLabel(compact_changelog(info.get("changelog")))
+    notes_label.setWordWrap(True)
+    notes_label.setMaximumHeight(120)
+    layout.addWidget(notes_label)
+
+    layout.addStretch(1)
+    layout.addWidget(QLabel("Cập nhật phiên bản mới ngay?"))
+    buttons = QDialogButtonBox()
+    update_button = buttons.addButton("Cập nhật ngay", QDialogButtonBox.AcceptRole)
+    later_button = buttons.addButton("Để sau", QDialogButtonBox.RejectRole)
+    update_button.setDefault(True)
+    update_button.clicked.connect(dialog.accept)
+    later_button.clicked.connect(dialog.reject)
+    layout.addWidget(buttons)
+
+    if dialog.exec() != QDialog.Accepted:
         return
     if not getattr(sys, "frozen", False):
         QMessageBox.information(parent, "Cập nhật", f"Đang chạy từ mã nguồn — tự tải bản mới ở:\n{info['download_url']}")
