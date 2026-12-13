@@ -150,6 +150,7 @@ class GroupButton(QFrame):
 class PickerTab(QWidget):
     refresh_requested = Signal()
     toggle_assign = Signal()
+    open_auto_swap_log = Signal()
 
     def __init__(self):
         super().__init__()
@@ -161,6 +162,12 @@ class PickerTab(QWidget):
         side_w = QWidget()
         side_w.setFixedWidth(200)
         side_w.setLayout(self.side)
+        self.log_btn = QPushButton("Auto Swap Log")
+        self.log_btn.setCursor(Qt.PointingHandCursor)
+        self.log_btn.setToolTip("Mở log các lượt quét và chuyển picker")
+        self.log_btn.clicked.connect(self.open_auto_swap_log.emit)
+        self.log_btn.setStyleSheet("QPushButton{padding:9px 8px;border-radius:8px;font-weight:bold;}")
+        self.side.addWidget(self.log_btn)
         root.addWidget(side_w)
 
         right = QVBoxLayout()
@@ -205,7 +212,7 @@ class PickerTab(QWidget):
             self.sel = ids[0] if ids else None
         while self.side.count():
             w = self.side.takeAt(0).widget()
-            if w:
+            if w and w is not self.log_btn:
                 w.hide()               # ẩn ngay: deleteLater chạy trễ nên nút cũ có thể còn hiện lại khi xem trước màu liên tục
                 w.setParent(None)
                 w.deleteLater()
@@ -216,6 +223,7 @@ class PickerTab(QWidget):
             self.side.addWidget(gb)
             self.gbtns[g["id"]] = gb
         self.side.addStretch()
+        self.side.addWidget(self.log_btn)
         self.render()
 
     def set_snapshot(self, snap):

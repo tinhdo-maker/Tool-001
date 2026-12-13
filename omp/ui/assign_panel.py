@@ -78,6 +78,17 @@ def _card_radio(text):
     return r
 
 
+class OpsInput(QPlainTextEdit):
+    submitted = Signal()
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not (event.modifiers() & Qt.AltModifier):
+            self.submitted.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
 class AssignPanel(QWidget):
     """Format theo tab Assign của Assign Picker Pro: Zone -> Type đơn (3 thẻ ngang) -> Wave đơn (thẻ dọc)
     -> ô nhập mã nhân viên -> Set rule -> log."""
@@ -125,10 +136,12 @@ class AssignPanel(QWidget):
         lay.addLayout(self.wave_box)
 
         # --- Mã nhân viên ---
-        lay.addWidget(_field_label("Ops ID hoặc Email — mỗi dòng 1 mục, hoặc cách nhau bởi dấu phẩy (có thể trộn lẫn)"))
-        self.raw = QPlainTextEdit()
+        lay.addWidget(_field_label("Ops ID hoặc Email — Enter để gán; Alt+Enter để xuống dòng. Có thể cách nhau bằng dấu phẩy."))
+        self.raw = OpsInput()
         self.raw.setPlaceholderText("624416\n624417\nten@spxexpress.com")
         self.raw.setFixedHeight(110)
+        self.raw.setToolTip("Nhấn Enter để tự gán. Dùng Alt+Enter để xuống dòng.")
+        self.raw.submitted.connect(self.run)
         lay.addWidget(self.raw)
         self.btn = QPushButton("Set rule")
         self.btn.setObjectName("primary")
@@ -187,6 +200,8 @@ class AssignPanel(QWidget):
         h = self.host
         if self.worker and self.worker.isRunning():
             return
+        if not self.raw.toPlainText().strip():
+            return self._log("err", "Nhập Ops ID hoặc email trước khi gán.")
         if h.session.state != "ready" or not h.whs:
             return self._log("err", "Chưa đăng nhập WMS / chưa chọn kho.")
         g = next((x for x in h.cfg["groups"] if x["id"] == self.current_wave_id()), None)

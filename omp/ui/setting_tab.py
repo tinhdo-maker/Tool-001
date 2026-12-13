@@ -71,6 +71,8 @@ class SettingTab(QWidget):
         cr_.addStretch()
         f.addRow("Màu chủ đạo", cr_)
         f.addRow("Email đăng nhập", self.email)
+        self.swap_row = QHBoxLayout()
+        f.addRow("Auto Swap", self.swap_row)
         f.addRow("Picker Skill Rule ID", self.rule_id)
         left.addWidget(gb)
 

@@ -13,6 +13,7 @@ from ..core.fetcher import Cache, run_refresh
 from ..core.session import WmsSession
 from ..version import APP_NAME, CURRENT_VERSION
 from .assign_panel import AssignPanel
+from .autoswap_dialog import AutoSwapDialog
 from .cot_tab import CotTab
 from .picker_tab import PickerTab
 from .setting_tab import SettingTab
@@ -68,7 +69,23 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(_page(self.setting), "Setting")
         self.setCentralWidget(self.tabs)
 
-        # Panel Assign (ẩn/hiện bên phải) — phần duy nhất ghi lên WMS
+        self.swap = AutoSwapDialog(self, Job)
+        self.picker.open_auto_swap_log.connect(self.swap.open_log)
+        gear = QPushButton("⚙")
+        gear.setFixedSize(34, 31)
+        gear.setToolTip("Cài đặt Auto Swap Picker")
+        self.setting.swap_row.addWidget(self.swap.switch)
+        self.setting.swap_row.addWidget(gear)
+        self.setting.swap_row.addStretch()
+        gear.clicked.connect(self.swap.open_dialog)
+        self.swap_state = QLabel("Auto Swap: TẮT")
+        self.statusBar().addPermanentWidget(self.swap_state)
+        self.swap.state_changed.connect(
+            lambda text, color: (self.swap_state.setText(text),
+                                 self.swap_state.setStyleSheet(f"color:{color};font-weight:bold;")))
+        self.swap.emit_state()
+
+        # Panel Assign (ẩn/hiện bên phải) — thao tác gán picker lên WMS
         self.assign = AssignPanel(self)
         self.dock = QDockWidget("Assign (ghi lên WMS)", self)
         self.dock.setWidget(self.assign)
@@ -241,6 +258,7 @@ class MainWindow(QMainWindow):
         self.snap = snap
         self.countdown = self.cfg["refresh_min"] * 60
         self.picker.set_snapshot(snap)
+        self.swap.fill()
         # Có rule chưa có tên (group mới tạo sau lần Sync trước) -> tự Sync lại 1 lần cho kho này để hiện tên
         if snap.get("unknown_rules") and getattr(self, "_auto_synced", None) != self.whs:
             self._auto_synced = self.whs

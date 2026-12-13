@@ -1,3 +1,7 @@
+v1.2.2: Đầu mỗi giờ tròn chỉ chờ 5 phút trước khi quét; Enter trong Assign tự chạy, Alt+Enter xuống dòng; thêm nút Auto Swap Log ở thanh nhóm và tab xem log riêng.
+
+v1.2.1: Tích hợp Auto Swap Picker vào bản Tool-001; chỉnh chu kỳ quét, lịch tháng đánh dấu ngày 2 ca, và hiển thị thông báo mỗi lượt không có picker cần swap.
+
 v0.4.0
 - Phân picker theo "nhóm gần nhất": nhóm nào chiếm >50% rule (Flow Pick + Dynamic Wave) của picker thì tính vào nhóm đó.
 - Nút "Picker lệch rule (N)": liệt kê picker gán lệch so với config nhóm, rule thừa (thuộc nhóm nào) và rule thiếu; bấm email để copy.
