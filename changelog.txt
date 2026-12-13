@@ -1,3 +1,11 @@
+v2.0.1
+- Trạng thái Auto Swap luôn ở góc trên trái trên mọi tab. Nút bánh răng trong Setting có nền trong suốt, viền mảnh.
+- COT (Intra) dùng hai khung thống kê, thẻ KPI chuyển màu và viền vàng cam để đánh dấu lựa chọn. Có thể thu gọn thống kê để xem thêm đơn.
+- Hiển thị khoảng thời gian của báo cáo đã tải khi đổi khung giờ và cập nhật bộ đếm trạng thái theo Wave Type.
+
+v2.0
+- Đổi tên phiên bản từ v1.2.3, giữ nguyên các chức năng.
+
 v1.2.3: Tách Log Auto Swap thành màn hình chỉ đọc riêng; chuyển trạng thái Auto Swap cạnh công tắc trong Setting và vẽ lại icon bánh răng; làm mới giao diện COT theo dạng dashboard; chuyển “Hết đơn” thành nhãn nhỏ cạnh tên nhóm.
 
 v1.2.2: Đầu mỗi giờ tròn chỉ chờ 5 phút trước khi quét; Enter trong Assign tự chạy, Alt+Enter xuống dòng; thêm nút Auto Swap Log ở thanh nhóm và tab xem log riêng.

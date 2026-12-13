@@ -1,4 +1,6 @@
-# Outbound Master Picking v1.2.3
+# Outbound Master Picking v2.0.1
+
+Bản cập nhật giao diện từ v2.0 (cùng mã nguồn với v1.2.3). Dòng trạng thái Auto Swap ở góc trên trái của cửa sổ, phía trên cả ba tab. Bánh răng viền mảnh cạnh công tắc trong Setting mở các cài đặt, gồm cả email WMS.
 
 Tab **Picker Manager** + **Setting** và panel **Assign** bên phải (nút "Assign ▸"). Assign và Auto Swap là các chức năng có thể ghi thay đổi lên WMS; Auto Swap mặc định tắt.
 Assign được port từ Assign Picker Pro v2.3.2 (bỏ Type Setting; "Wave" = nhóm trong Setting: Flow group + Dynamic group + Preferred 3PL).
@@ -6,7 +8,7 @@ Có auto-update (updater.py) + build .exe (build_exe.bat / GitHub Actions).
 
 Auto Swap Picker được bật riêng trong Setting. Chu kỳ quét chỉnh được (mặc định 7.5 phút); đầu mỗi giờ tròn chỉ chờ 5 phút, khoảng chờ đầu ca vẫn giữ 7.5 phút. Lịch tháng mặc định đánh dấu ngày đôi -1 đến +3 là ngày 2 ca (06:00, 18:00), các ngày còn lại có 3 ca (07:00, 13:00, 22:00). Có thể bấm ngày trên lịch để bật/tắt ngày 2 ca. Nút **Auto Swap Log** ở cuối danh sách nhóm mở màn hình log chỉ đọc, gồm cả lượt không có picker cần swap. Cài đặt Auto Swap nằm trong cửa sổ mở bằng icon bánh răng cạnh công tắc trong Setting.
 
-Tab **COT (Intra)** dùng bố cục dashboard mới với thẻ KPI, trạng thái đơn và bảng tra cứu; quy trình tải/lọc dữ liệu được giữ nguyên.
+Tab **COT (Intra)** có khung giờ và ba thẻ KPI bên trái, các trạng thái đơn bên phải. Tìm đơn ở góc trên phải. Bấm **Thu gọn thống kê** để mở rộng bảng đơn. Khi thay đổi khung giờ, dòng phía trên bộ lọc cho biết bảng đang hiển thị dữ liệu của lần tải nào. Bấm **Tải dữ liệu** để lấy báo cáo cho khung giờ mới. Khung giờ và ExHT vẫn theo cấu hình của kho.
 
 Trong panel Assign, nhấn **Enter** ở ô Ops ID/email để chạy gán; nhấn **Alt+Enter** để xuống dòng.
 
@@ -15,6 +17,8 @@ Chưa test trên WMS thật: thử 1 nhân viên mỗi Type trước khi gán h�
 Cấu trúc `flow_pick_working_zone_list` khi verify đang đọc theo kiểu "chịu lỗi" (chưa kiểm chứng) — nếu báo LỆCH Flow Pick Zone dù đúng, gửi mình response mẫu.
 
 ## Phát hành + auto-update (GitHub)
+Mã nguồn này đã đặt `CURRENT_VERSION` là `2.0.1` và cập nhật `changelog.txt`. Khi ghép vào Tool-001, giữ `version.json` của bản đang phát hành trên GitHub. Dùng tag `v2.0.1` để workflow tạo bản cập nhật cho máy đang chạy v2.0.
+
 1. Repo > Settings > Actions > General > Workflow permissions = **Read and write**.
 2. Sửa `omp/version.py` (CURRENT_VERSION) + `changelog.txt`, commit, rồi: `git tag vX.Y.Z && git push --tags`.
 3. Actions tự build .exe -> publish Release -> ghi version.json (kèm SHA-256) lên main. App đang chạy sẽ hỏi cập nhật khi mở.
