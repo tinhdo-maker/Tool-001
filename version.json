@@ -1,6 +1,6 @@
 {
-  "version": "2.1",
-  "download_url": "https://github.com/tinhdo-maker/Tool-001/releases/download/v2.1/OutboundMasterPicking.exe",
-  "sha256": "ed70675e8eb6366288c646df50303462178882db8113c05cd58179dd85ff9d24",
-  "changelog": "Cải thiện Auto Swap, giao diện dashboard COT và hiển thị thời gian báo cáo/bộ đếm Wave Type."
+  "version": "2.3",
+  "download_url": "https://github.com/tinhdo-maker/Tool-001/releases/download/v2.3/OutboundMasterPicking.exe",
+  "sha256": "561bbe2e260e9b1e1f74059649eef2aca285f5f195577377e914e30f50464542",
+  "changelog": "• Rút gọn hộp thoại cập nhật, giữ nút Cập nhật ngay và Để sau luôn hiển thị; chỉ ghi chú phiên bản mới đượ…"
 }
