@@ -1,6 +1,7 @@
 import time
 
-from PySide6.QtCore import QThread, QTimer, Signal, Qt
+from PySide6.QtCore import QThread, QTimer, Signal, Qt, QSize, QRectF
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 import json
 from datetime import datetime
 
@@ -14,6 +15,7 @@ from ..core.session import WmsSession
 from ..version import APP_NAME, CURRENT_VERSION
 from .assign_panel import AssignPanel
 from .autoswap_dialog import AutoSwapDialog
+from .autoswap_log_dialog import AutoSwapLogDialog
 from .cot_tab import CotTab
 from .picker_tab import PickerTab
 from .setting_tab import SettingTab
@@ -70,19 +72,21 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.tabs)
 
         self.swap = AutoSwapDialog(self, Job)
-        self.picker.open_auto_swap_log.connect(self.swap.open_log)
-        gear = QPushButton("⚙")
+        self.swap_log = AutoSwapLogDialog(self)
+        self.picker.open_auto_swap_log.connect(self.swap_log.open_log)
+        gear = QPushButton()
+        gear.setIcon(self._gear_icon())
+        gear.setIconSize(QSize(18, 18))
         gear.setFixedSize(34, 31)
         gear.setToolTip("Cài đặt Auto Swap Picker")
         self.setting.swap_row.addWidget(self.swap.switch)
         self.setting.swap_row.addWidget(gear)
+        self.swap_state = QLabel("Auto Swap: TẮT")
+        self.swap_state.setStyleSheet("padding:4px 9px;border-radius:10px;background:#26364B;color:#AAB7C6;font-weight:700;")
+        self.setting.swap_row.addWidget(self.swap_state)
         self.setting.swap_row.addStretch()
         gear.clicked.connect(self.swap.open_dialog)
-        self.swap_state = QLabel("Auto Swap: TẮT")
-        self.statusBar().addPermanentWidget(self.swap_state)
-        self.swap.state_changed.connect(
-            lambda text, color: (self.swap_state.setText(text),
-                                 self.swap_state.setStyleSheet(f"color:{color};font-weight:bold;")))
+        self.swap.state_changed.connect(self._show_swap_state)
         self.swap.emit_state()
 
         # Panel Assign (ẩn/hiện bên phải) — thao tác gán picker lên WMS
@@ -122,6 +126,35 @@ class MainWindow(QMainWindow):
         self.timer.timeout.connect(self.tick)
         self.timer.start(1000)
         QTimer.singleShot(4000, lambda: updater.check(self))
+
+    @staticmethod
+    def _gear_icon():
+        """Vẽ icon bánh răng gọn, đồng bộ giao diện thay cho emoji hệ thống."""
+        pm = QPixmap(24, 24)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(QColor("#DCE8F6"), 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(QColor("#6CABDD"))
+        p.drawEllipse(QRectF(5, 5, 14, 14))
+        p.setBrush(QColor("#0A1424"))
+        p.drawEllipse(QRectF(9, 9, 6, 6))
+        for angle in range(0, 360, 45):
+            p.save()
+            p.translate(12, 12)
+            p.rotate(angle)
+            p.drawLine(0, -8, 0, -11)
+            p.restore()
+        p.end()
+        return QIcon(pm)
+
+    def _show_swap_state(self, text, color):
+        label = ("TẮT" if "TẮT" in text else
+                 "BẬT · CHỈ GỢI Ý" if "chỉ gợi ý" in text else "BẬT · GHI WMS")
+        self.swap_state.setText(label)
+        self.swap_state.setStyleSheet(
+            f"padding:4px 9px;border-radius:10px;background:{color};color:white;font-weight:700;"
+        )
 
     def toggle_assign(self):
         """Nút "Assign" ở tab Picker Manager: mở/thu panel."""

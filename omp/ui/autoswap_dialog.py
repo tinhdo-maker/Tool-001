@@ -1,11 +1,10 @@
-import os
 from datetime import date, datetime
 
-from PySide6.QtCore import QDate, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QTextCharFormat
+from PySide6.QtCore import QDate, QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QTextCharFormat
 from PySide6.QtWidgets import (QCalendarWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QPlainTextEdit, QPushButton, QSpinBox, QDoubleSpinBox, QTabWidget, QVBoxLayout, QWidget)
+                               QPushButton, QSpinBox, QDoubleSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from ..core import autoswap, settings
 from .group_board import GroupBoard
@@ -58,14 +57,6 @@ class AutoSwapDialog(QDialog):
         self.dry.toggled.connect(lambda _c: self.emit_state())
         self.status = QLabel("Đang tắt")
         self.status.setWordWrap(True)
-        self.summary = QLabel()
-        self.log = QPlainTextEdit(readOnly=True)
-        row = QHBoxLayout()
-        b1, b2 = QPushButton("Mở log hôm nay"), QPushButton("Mở thư mục log")
-        b1.clicked.connect(self.open_today)
-        b2.clicked.connect(self.open_folder)
-        row.addWidget(b1)
-        row.addWidget(b2)
         for w in (self.dry, self.status):
             main.addWidget(w)
 
@@ -130,18 +121,6 @@ class AutoSwapDialog(QDialog):
         self.board.save.connect(lambda g: self.patch(groups=g))
         page("Nhóm ưu tiên").addWidget(self.board)
 
-        log_page = page("Log Auto Swap")
-        log_page.addWidget(QLabel("Lịch sử các lượt chuyển picker và lượt quét không phát sinh chuyển."))
-        log_page.addWidget(self.summary)
-        log_row = QHBoxLayout()
-        b_refresh = QPushButton("Làm mới log")
-        b_refresh.clicked.connect(self.show_log)
-        log_row.addWidget(b_refresh)
-        log_row.addLayout(row)
-        log_page.addLayout(log_row)
-        log_page.addWidget(self.log)
-        self.log_tab_index = tabs.indexOf(log_page.parentWidget())
-
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.button(QDialogButtonBox.Ok).setText("OK")
         bb.button(QDialogButtonBox.Cancel).setText("Đóng")
@@ -167,20 +146,11 @@ class AutoSwapDialog(QDialog):
         self.normal_shifts.setText(self.conf["normal_shifts"])
         self.edge_shifts.setText(self.conf["double_edge_shifts"])
         self.refresh_calendar()
-        self.show_log()
 
     def open_dialog(self):
         self.sync_whs()
         self.fill()
-        self.show_log()
         self.tabs.setCurrentIndex(0)
-        self.show()
-        self.raise_()
-
-    def open_log(self):
-        self.sync_whs()
-        self.show_log()
-        self.tabs.setCurrentIndex(self.log_tab_index)
         self.show()
         self.raise_()
 
@@ -334,37 +304,6 @@ class AutoSwapDialog(QDialog):
         if self.switch.isChecked():
             self.status.setText(res["status"])
             self.red = res["red"]
-            for line in res["lines"]:
-                self.log.appendPlainText(line)
-            self.update_summary()
-
-    # ---------- log cục bộ ----------
-    def update_summary(self):
-        if self.whs:
-            n, k = autoswap.summary(self.whs)
-            self.summary.setText(f"Hôm nay (kho {self.whs}): {k} lượt chuyển thành công · {n} picker")
-
-    def show_log(self):
-        self.log.clear()
-        if not self.whs:
-            return
-        for r in autoswap.read_log(self.whs)[-200:]:
-            if len(r) >= 6:
-                if not any(r[1:5]):
-                    self.log.appendPlainText(f"{r[0]} {r[5]}")
-                else:
-                    self.log.appendPlainText(f"{r[0]} {r[1]} [{r[2]}] {r[3]} → {r[4]}: {r[5]}")
-        self.update_summary()
-
-    def open_today(self):
-        path = autoswap.log_path(self.whs) if self.whs else None
-        if not path or not path.exists():
-            return self.status.setText("Hôm nay chưa có log (chưa có lượt chuyển nào được ghi)")
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-
-    def open_folder(self):
-        autoswap.LOG_DIR.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(autoswap.LOG_DIR)))
 
     # ---------- danh sách không swap ----------
     def fill(self):

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
 from ..core.calc import compute_zones
+from ..core import autoswap
 from .theme import get_pal
 
 CARD_W = 178
@@ -128,12 +129,22 @@ class GroupButton(QFrame):
         lay.setSpacing(3)
         self.btn = QPushButton(name)
         self.btn.clicked.connect(lambda: self.clicked.emit(self.gid))
+        main = QHBoxLayout()
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(6)
+        main.addWidget(self.btn, 1)
+        self.out_badge = QLabel("Hết đơn")
+        self.out_badge.setAlignment(Qt.AlignCenter)
+        self.out_badge.setStyleSheet("background:#C62828;color:white;border:1px solid #FFFFFF;border-radius:10px;"
+                                     "padding:3px 9px;font-size:10px;font-weight:800;")
+        self.out_badge.hide()
+        main.addWidget(self.out_badge, 0, Qt.AlignVCenter)
         self.badge = QLabel()
         self.badge.setWordWrap(True)
         self.badge.setStyleSheet("background:white;color:#C62828;border:1px solid #C62828;border-radius:8px;"
                                  "padding:2px 6px;font-size:11px;font-weight:bold;")
         self.badge.hide()
-        lay.addWidget(self.btn)
+        lay.addLayout(main)
         lay.addWidget(self.badge)
         self.set_selected(False)
 
@@ -145,6 +156,9 @@ class GroupButton(QFrame):
     def set_badge(self, text):
         self.badge.setText(text or "")
         self.badge.setVisible(bool(text))
+
+    def set_out_of_work(self, active):
+        self.out_badge.setVisible(bool(active))
 
 
 class PickerTab(QWidget):
@@ -267,6 +281,10 @@ class PickerTab(QWidget):
         for gid, gb in self.gbtns.items():
             gb.set_selected(gid == self.sel)
             gb.set_badge(self._cot_badge((self.snap or {}).get("cot", {}).get(gid)))
+            group = next((x for x in self.cfg["groups"] if x["id"] == gid), None)
+            is_out = bool(self.snap and group and group["kind"] != "total"
+                          and autoswap.out_of_work(self.snap, self.cfg, group))
+            gb.set_out_of_work(is_out)
         g = next((x for x in self.cfg["groups"] if x["id"] == self.sel), None)
         for c in self.cards:
             c.hide()

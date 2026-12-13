@@ -1,6 +1,6 @@
 {
-  "version": "1.2.3",
-  "download_url": "https://github.com/tinhdo-maker/Tool-001/releases/download/v1.2.3/OutboundMasterPicking.exe",
-  "sha256": "512c1594ce5cd6cf1eb0272e8c489eedb75d5870bd8f46d099b144ba1a5d6aac",
-  "changelog": "v1.2.2: Đầu mỗi giờ tròn chỉ chờ 5 phút trước khi quét; Enter trong Assign tự chạy, Alt+Enter xuống dòng; thêm nút Auto Swap Log ở thanh nhóm và tab xem log riêng.\n\nv1.2.1: Tích hợp Auto Swap Picker vào bản Tool-001; chỉnh chu kỳ quét, lịch tháng đánh dấu ngày 2 ca, và hiển thị thông báo mỗi lượt không có picker cần swap.\n\nv0.4.0\n- Phân picker theo \"nhóm gần nhất\": nhóm nào chiếm >50% rule (Flow Pick + Dynamic Wave) của picker thì tính vào nhóm đó.\n- Nút \"Picker lệch rule (N)\": liệt kê picker gán lệch so với config nhóm, rule thừa (thuộc nhóm nào) và rule thiếu; bấm email để copy.\n- Setting: thêm Export / Import cài đặt (file .json) để đồng bộ nhiều máy; giữ nguyên email đăng nhập + giao diện của máy nhận.\n\nv0.3.0\n- Picker chỉ tính vào nhóm của mình; zone No Picker nền trắng + chữ đỏ; sửa ô tick ở giao diện light;\n  tab Assign đổi format giống Assign Picker Pro; bấm email để copy; thêm icon app."
+  "version": "1.2.0",
+  "download_url": "https://github.com/tinhdo-maker/Tool-001/releases/download/v1.2.0/OutboundMasterPicking.exe",
+  "sha256": "01d9205fdae52379555f69308fad678a2103fbe5aee0b016eb3212fe88809866",
+  "changelog": "v0.4.0\n- Phân picker theo \"nhóm gần nhất\": nhóm nào chiếm >50% rule (Flow Pick + Dynamic Wave) của picker thì tính vào nhóm đó.\n- Nút \"Picker lệch rule (N)\": liệt kê picker gán lệch so với config nhóm, rule thừa (thuộc nhóm nào) và rule thiếu; bấm email để copy.\n- Setting: thêm Export / Import cài đặt (file .json) để đồng bộ nhiều máy; giữ nguyên email đăng nhập + giao diện của máy nhận.\n\nv0.3.0\n- Picker chỉ tính vào nhóm của mình; zone No Picker nền trắng + chữ đỏ; sửa ô tick ở giao diện light;\n  tab Assign đổi format giống Assign Picker Pro; bấm email để copy; thêm icon app."
 }

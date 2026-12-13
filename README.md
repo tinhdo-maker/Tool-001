@@ -1,10 +1,12 @@
-# Outbound Master Picking v1.2.1
+# Outbound Master Picking v1.2.3
 
 Tab **Picker Manager** + **Setting** và panel **Assign** bên phải (nút "Assign ▸"). Assign và Auto Swap là các chức năng có thể ghi thay đổi lên WMS; Auto Swap mặc định tắt.
 Assign được port từ Assign Picker Pro v2.3.2 (bỏ Type Setting; "Wave" = nhóm trong Setting: Flow group + Dynamic group + Preferred 3PL).
 Có auto-update (updater.py) + build .exe (build_exe.bat / GitHub Actions).
 
-Auto Swap Picker được bật riêng trong Setting. Chu kỳ quét chỉnh được (mặc định 7.5 phút); đầu mỗi giờ tròn chỉ chờ 5 phút, khoảng chờ đầu ca vẫn giữ 7.5 phút. Lịch tháng mặc định đánh dấu ngày đôi -1 đến +3 là ngày 2 ca (06:00, 18:00), các ngày còn lại có 3 ca (07:00, 13:00, 22:00). Có thể bấm ngày trên lịch để bật/tắt ngày 2 ca. Nút **Auto Swap Log** ở cuối danh sách nhóm mở thẳng tab log, gồm cả lượt không có picker cần swap.
+Auto Swap Picker được bật riêng trong Setting. Chu kỳ quét chỉnh được (mặc định 7.5 phút); đầu mỗi giờ tròn chỉ chờ 5 phút, khoảng chờ đầu ca vẫn giữ 7.5 phút. Lịch tháng mặc định đánh dấu ngày đôi -1 đến +3 là ngày 2 ca (06:00, 18:00), các ngày còn lại có 3 ca (07:00, 13:00, 22:00). Có thể bấm ngày trên lịch để bật/tắt ngày 2 ca. Nút **Auto Swap Log** ở cuối danh sách nhóm mở màn hình log chỉ đọc, gồm cả lượt không có picker cần swap. Cài đặt Auto Swap nằm trong cửa sổ mở bằng icon bánh răng cạnh công tắc trong Setting.
+
+Tab **COT (Intra)** dùng bố cục dashboard mới với thẻ KPI, trạng thái đơn và bảng tra cứu; quy trình tải/lọc dữ liệu được giữ nguyên.
 
 Trong panel Assign, nhấn **Enter** ở ô Ops ID/email để chạy gán; nhấn **Alt+Enter** để xuống dòng.
 

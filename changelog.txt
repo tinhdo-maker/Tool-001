@@ -1,3 +1,5 @@
+v1.2.3: Tách Log Auto Swap thành màn hình chỉ đọc riêng; chuyển trạng thái Auto Swap cạnh công tắc trong Setting và vẽ lại icon bánh răng; làm mới giao diện COT theo dạng dashboard; chuyển “Hết đơn” thành nhãn nhỏ cạnh tên nhóm.
+
 v1.2.2: Đầu mỗi giờ tròn chỉ chờ 5 phút trước khi quét; Enter trong Assign tự chạy, Alt+Enter xuống dòng; thêm nút Auto Swap Log ở thanh nhóm và tab xem log riêng.
 
 v1.2.1: Tích hợp Auto Swap Picker vào bản Tool-001; chỉnh chu kỳ quét, lịch tháng đánh dấu ngày 2 ca, và hiển thị thông báo mỗi lượt không có picker cần swap.

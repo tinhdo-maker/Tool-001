@@ -79,9 +79,25 @@ class CotTab(QWidget):
         self.orders, self.report, self.job, self.rng = [], None, None, None
         self.status_sel = None    # None = Tổng
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 14, 18, 12)
+        lay.setSpacing(10)
+
+        heading = QHBoxLayout()
+        title_box = QVBoxLayout()
+        self.heading = QLabel("Quản lý đơn hàng · COT")
+        self.heading.setObjectName("cotHeading")
+        self.heading_sub = QLabel("Dashboard vận hành kho · Intra")
+        self.heading_sub.setObjectName("cotSubheading")
+        title_box.addWidget(self.heading)
+        title_box.addWidget(self.heading_sub)
+        heading.addLayout(title_box)
+        heading.addStretch()
+        lay.addLayout(heading)
 
         body = QHBoxLayout()
+        body.setSpacing(12)
         left = QVBoxLayout()
+        left.setSpacing(8)
         top = QHBoxLayout()
         self.carrier = QComboBox()
         for k, c in self.carriers().items():
@@ -127,6 +143,9 @@ class CotTab(QWidget):
 
         gst = QGroupBox("TRẠNG THÁI · BẤM ĐỂ XEM ĐƠN")
         grid = QGridLayout(gst)
+        grid.setContentsMargins(10, 14, 10, 10)
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(6)
         self.sbtn = {}
         for i, code in enumerate(cr.STATUS_BUTTONS):
             b = StatusButton("Tổng" if code is None else cr.STATUSES[code])
@@ -137,6 +156,7 @@ class CotTab(QWidget):
         lay.addLayout(body)
 
         flt = QHBoxLayout()
+        flt.setSpacing(8)
         self.wave = QComboBox()
         self.wave.currentIndexChanged.connect(self.render_table)
         self.search = QLineEdit()
@@ -157,6 +177,9 @@ class CotTab(QWidget):
         self.table.setSelectionBehavior(QTableView.SelectRows)
         self.table.setEditTriggers(QTableView.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setAlternatingRowColors(True)
+        self.table.setSortingEnabled(False)
         for i, w in enumerate((170, 190, 110, 150, 150, 220, 150)):
             self.table.setColumnWidth(i, w)
         lay.addWidget(self.table, 1)
@@ -189,8 +212,21 @@ class CotTab(QWidget):
     def set_palette(self, pal):
         """Màu các thẻ KPI + viền mục đang chọn theo bảng màu hiện tại (Setting -> Màu giao diện)."""
         for k, key in ((self.k_total, "kpi1"), (self.k_out, "kpi2"), (self.k_rate, "kpi3")):
-            k[0].setStyleSheet(f"QFrame{{background:{pal[key]};border-radius:10px;}} QLabel{{background:transparent;color:white;}}")
-        self.setStyleSheet(f"QPushButton:checked{{border:2px solid {pal['sel_border']};font-weight:bold;}}")
+            k[0].setStyleSheet(f"QFrame{{background:{pal[key]};border:1px solid rgba(255,255,255,45);border-radius:14px;}}"
+                               "QLabel{background:transparent;color:white;}")
+            k[0].layout().setContentsMargins(14, 12, 14, 12)
+        self.setStyleSheet(
+            f"QLabel#cotHeading{{font-size:22px;font-weight:800;color:{pal['text']};background:transparent;}}"
+            f"QLabel#cotSubheading{{font-size:12px;color:{pal['sub']};background:transparent;}}"
+            f"QGroupBox{{border:1px solid {pal['border']};border-radius:14px;margin-top:8px;padding-top:7px;"
+            f"font-weight:800;color:{pal['sub']};}}"
+            f"QGroupBox::title{{subcontrol-origin:margin;left:12px;padding:0 5px;}}"
+            f"QPushButton:checked{{border:2px solid {pal['sel_border']};font-weight:bold;}}"
+            f"QTableView{{border:1px solid {pal['border']};border-radius:10px;gridline-color:{pal['border']};}}"
+            f"QTableView::item{{padding:5px;}}"
+            f"QHeaderView::section{{background:{pal['panel']};color:{pal['sub']};font-weight:800;"
+            f"padding:9px 6px;border:0;border-bottom:1px solid {pal['border']};}}"
+        )
 
     def carriers(self):
         """Khung giờ COT đang dùng: mặc định + phần đã sửa trong cài đặt."""
@@ -230,6 +266,8 @@ class CotTab(QWidget):
                 rng = f"{cot['start']}–{cot['end']}" + (" (+1)" if cot["end"] <= cot["start"] else "")
             b = QPushButton(f"{cot['name']}\n{rng}")
             b.setCheckable(True)
+            b.setMinimumHeight(54)
+            b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, i=cot["id"]: self.select_cot(i))
             self.cot_row.addWidget(b)
             self.cot_btns.append((cot["id"], b))
